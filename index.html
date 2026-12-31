@@ -80,6 +80,16 @@ figcaption{font-size:.85rem;overflow-wrap:anywhere;margin:.35rem 0}
 #viewer::backdrop{background:#000b}
 #fullPhoto{display:block;max-width:88vw;max-height:75vh;margin-top:.5rem}
 @media(max-width:380px){.column{padding:.35rem}.columns{gap:.35rem}.column h3{font-size:.93rem}.column input[type=date]{font-size:13px}}
+#homePage [data-page="chats"]{grid-column:1/-1;flex-direction:row;min-height:6rem}
+#chatFields{border:0;padding:0;margin:0;min-width:0}
+#chatTitle,#chatSearch{width:100%;margin:.4rem 0}
+#chatPicked,#chatList summary{overflow-wrap:anywhere}
+#saveChat{margin-left:auto;background:var(--acc);color:var(--on)}
+#chatList details{background:var(--paper);border-radius:.7rem;padding:.8rem;margin:.6rem 0}
+#chatList summary{cursor:pointer;font-weight:600}
+#chatList time{display:block;font-weight:400;margin-top:.2rem}
+#chatList p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto}
+#chatList img{display:block;max-width:100%;border-radius:.4rem}
 </style>
 </head>
 <body>
@@ -114,6 +124,7 @@ figcaption{font-size:.85rem;overflow-wrap:anywhere;margin:.35rem 0}
 <button data-page="notes" style="--tile:#e5ecff;--icon:#2447b5"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-7"/><path d="m9 11 8.5-8.5a2.83 2.83 0 0 1 4 4L13 15l-5 1Z"/></svg>Notes</button>
 <button data-page="lists" style="--tile:#ffeed9;--icon:#9b5117"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg>Lists</button>
 <button data-page="photos" style="--tile:#f1e6ff;--icon:#7644b4"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="18" rx="4"/><circle cx="8" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4.5 5"/></svg>Photos</button>
+<button data-page="chats" style="--tile:#ffe4eb;--icon:#ac3759"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 14a4 4 0 0 1-4 4H9l-6 4V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4Z"/><path d="M8 9h8M8 13h5"/></svg>Chats</button>
 </nav>
 <section id="todoPage" hidden>
 <h2>To-do</h2>
@@ -149,18 +160,44 @@ figcaption{font-size:.85rem;overflow-wrap:anywhere;margin:.35rem 0}
 <h2>Notes</h2>
 <button id="import" hidden>Copy old browser notes and tasks to this account</button>
 
-<textarea id="text" placeholder="Write a note or paste a chat…" aria-label="Your note"></textarea>
+<textarea id="text" placeholder="Write a note…" aria-label="Your note"></textarea>
 <div class="row">
 <label class="mut" for="date">Date</label><input type="date" id="date">
 <button id="save" disabled>Done</button>
 </div>
-<div class="row" id="photorow"><button id="chat">Import chat (.txt)</button><input type="file" id="chatfile" accept=".txt,text/plain" hidden><button id="bcam">Camera</button><button id="bgal">Gallery</button><input type="file" id="cam" accept="image/*" capture="environment" hidden><input type="file" id="photo" accept="image/*" hidden><span class="mut" id="picked" style="overflow-wrap:anywhere"></span></div>
+<div class="row" id="photorow"><button id="bcam">Camera</button><button id="bgal">Gallery</button><input type="file" id="cam" accept="image/*" capture="environment" hidden><input type="file" id="photo" accept="image/*" hidden><span class="mut" id="picked" style="overflow-wrap:anywhere"></span></div>
 <div class="mut">One compressed photo per entry, up to 1600 px. Keep originals for full quality.</div>
 <div class="mut" id="hint" aria-live="polite"></div>
 <div class="mut" id="status" aria-live="polite">Opening your diary…</div>
 <div class="row"><input id="find" type="search" placeholder="Search notes" aria-label="Search notes"></div>
 <div class="row"><button id="view">Show as list</button></div>
 <div id="list"></div>
+</section>
+<section id="chatsPage" hidden>
+<h2>Chats</h2>
+<form id="chatForm">
+<fieldset id="chatFields">
+<input id="chatTitle" placeholder="Name or title (optional)" aria-label="Chat title" maxlength="160">
+<textarea id="chatText" aria-label="Conversation" placeholder="Paste a conversation or import a text file…"></textarea>
+<div class="row">
+<button type="button" id="chat">Import chat (.txt)</button>
+<input type="file" id="chatfile" accept=".txt,text/plain" hidden>
+<button type="button" id="attachChat">Screenshot</button>
+<input type="file" id="chatImage" accept="image/*" hidden>
+</div>
+<div id="chatPicked" class="mut"></div>
+<div class="row">
+<label for="chatDate" class="mut">Date</label>
+<input id="chatDate" type="date" min="0001-01-01" max="9999-12-31" required>
+<button type="submit" id="saveChat">Save chat</button>
+<button type="button" id="cancelChat" hidden>Cancel edit</button>
+</div>
+</fieldset>
+</form>
+<div id="chatStatus" role="status" class="mut"></div>
+<h2>Saved chats</h2>
+<input id="chatSearch" type="search" aria-label="Search chats" placeholder="Search chats">
+<div id="chatList"></div>
 </section>
 <section id="photosPage" hidden>
 <h2>Photos</h2>

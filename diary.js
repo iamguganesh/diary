@@ -83,6 +83,19 @@ function render(){
       cur={id:n.id,made:saved.made,photo:saved.photo};
       manual=true;$('text').value=saved.text;$('date').value=saved.date;refresh();$('text').focus();scrollTo(0,0);
     };
+    const move=el('button','Move to Chats',r);
+    move.onclick=async()=>{
+      if(!confirm('Move this note and any attached photo to Chats? It will leave Notes and Photos.'))return;
+      if(!await flush()||cur.dirty)return;
+      move.disabled=true;
+      if(cur.id===n.id)reset();
+      try{
+        const [updated]=await request(table+'?kind=eq.note&id=eq.'+encodeURIComponent(n.id),'PATCH',{kind:'chat'});
+        if(!updated)throw Error();
+        notes=notes.filter(x=>x.id!==n.id);
+        chats.push(updated);drawChats();render();statusText('Moved to Chats.');
+      }catch{move.disabled=false;statusText('Could not move this note. Refresh and check again.')}
+    };
     const del=el('button','Delete',r);
     del.onclick=async()=>{
       if(!confirm('Permanently delete this entry and its photo?'))return;
@@ -118,6 +131,7 @@ async function request(endpoint,method='GET',body,auth=true){
   if(auth)headers.Authorization='Bearer '+session.access_token;
   if(body)headers['Content-Type']=blob?'image/jpeg':'application/json';
   if(endpoint===table&&method==='POST')headers.Prefer='resolution=merge-duplicates,return=minimal';
+  if(method==='PATCH')headers.Prefer='return=representation';
   if(blob)headers['cache-control']='no-store';
   const res=await fetch(BASE+endpoint,{method,headers,cache:'no-store',credentials:'omit',
     body:blob?body:JSON.stringify(body)});
@@ -127,9 +141,9 @@ async function request(endpoint,method='GET',body,auth=true){
 }
 const saveItem=item=>request(table,'POST',{...item,owner_id:session.user.id});
 const remove=id=>request(table+'?id=eq.'+encodeURIComponent(id),'DELETE');
-async function discard(name){
+async function discard(name,report=statusText){
   try{await request('/storage/v1/object/diary-photos','DELETE',{prefixes:[path(name)]})}
-  catch{statusText('The old photo could not be removed from private storage.')}
+  catch{report('The old photo could not be removed from private storage.')}
 }
 function showPhoto(n,a){
   const b=el('button','View photo',a);
@@ -152,7 +166,8 @@ async function loadItems(){
   }
   notes=all.filter(n=>n.kind==='note');todos=all.filter(n=>n.kind==='todo');
   items=all.filter(n=>n.kind==='list');
-  drawLists();render();drawTodos();
+  chats=all.filter(n=>n.kind==='chat');
+  drawChats();drawLists();render();drawTodos();
 }
 async function putTodo(t,del){
   try{
@@ -203,22 +218,13 @@ $('date').oninput=()=>{manual=true;refresh();changed()};
 $('find').oninput=render;
 $('view').onclick=()=>{asList=!asList;$('view').textContent=asList?'Show full notes':'Show as list';render()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&session)flush()});
-for(const [btn,id] of [['bcam','cam'],['bgal','photo'],['chat','chatfile']]){
+for(const [btn,id] of [['bcam','cam'],['bgal','photo']]){
   $(btn).onclick=()=>$(id).click();
   $(id).onchange=async()=>{
     const f=$(id).files[0];$(id).value='';if(!f)return;
-    if(id==='chatfile'){
-      if(!/\.txt$/i.test(f.name)||f.size>3000000)return statusText('Choose a .txt chat export up to 3 MB.');
-      const c=cur;
-      try{
-        const data=await f.text();if(cur!==c)return;
-        $('text').value+=($('text').value?'\n':'')+data;refresh();
-      }catch{return statusText('Unable to read this chat.')}
-    }else{
       if(!f.type.startsWith('image/'))return statusText('Choose an image.');
       if((cur.photo||cur.file)&&!confirm('Replace the photo on this entry?'))return;
       cur.file=f;
-    }
     $('picked').textContent=f.name;changed();
   };
 }
@@ -282,6 +288,8 @@ $('login').onsubmit=async e=>{
   }finally{$('enter').disabled=$('signup').disabled=false}
 };
 $('logout').onclick=async()=>{
+  if($('chatFields').disabled)return;
+  if(chatDirty&&!confirm('Sign out and discard unsaved chat changes?'))return;
   if(!await flush()&&!confirm('Unsaved changes will be lost. Sign out anyway?'))return;
   $('diary').hidden=true;
   try{await request('/auth/v1/logout?scope=local','POST')}catch{}
@@ -484,4 +492,108 @@ for(const [id,button] of [['galleryFiles','uploadPhotos'],['galleryCamera','take
     photoStatus(saved===files.length?'Saved to private cloud ✓':saved+' of '+files.length+' saved. Check your connection and file format.');
     if(!$('photosPage').hidden)drawGallery();
   };
+}
+
+// Saved conversations use their own editor and never enter the notes or gallery feeds.
+let chats=[],chatDirty=false,chatDraft={};
+const chatStatus=message=>$('chatStatus').textContent=message;
+function resetChat(entry){
+  $('chatForm').reset();
+  chatDraft=entry?{id:entry.id,made:entry.made,photo:entry.photo}:{};
+  $('chatTitle').value=entry?.chat_title||'';
+  $('chatText').value=entry?.text||'';
+  $('chatDate').value=entry?.date||iso(new Date());
+  $('chatPicked').textContent=entry?.photo?'Screenshot attached':'';
+  $('cancelChat').hidden=!entry;
+  $('saveChat').textContent=entry?'Save changes':'Save chat';
+  chatDirty=false;chatStatus('');
+}
+resetChat();
+$('chatForm').oninput=()=>{chatDirty=true};
+$('cancelChat').onclick=()=>resetChat();
+$('chat').onclick=()=>$('chatfile').click();
+$('attachChat').onclick=()=>$('chatImage').click();
+$('chatfile').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file)return;
+  if(!/\.txt$/i.test(file.name)||file.size>3000000)return chatStatus('Choose a .txt export up to 3 MB.');
+  const draft=chatDraft;
+  try{
+    const text=await file.text();
+    if(draft!==chatDraft||$('chatFields').disabled)return;
+    if(!text.trim())return chatStatus('This file is empty.');
+    if($('chatText').value&&!confirm('Append this file to the current conversation?'))return;
+    $('chatText').value+=($('chatText').value?'\n':'')+text;
+    if(!$('chatTitle').value)$('chatTitle').value=file.name.slice(0,-4).slice(0,160);
+    chatDirty=true;chatStatus('Imported. Tap Save to keep this chat.');
+  }catch{chatStatus('Could not read the file.')}
+};
+$('chatImage').onchange=e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file)return;
+  if(!file.type.startsWith('image/'))return chatStatus('Choose an image.');
+  chatDraft.upload=null;chatDraft.file=file;chatDirty=true;
+  $('chatPicked').textContent=file.name;
+};
+$('chatForm').onsubmit=async e=>{
+  e.preventDefault();
+  const draft=chatDraft,text=$('chatText').value;
+  if($('chatFields').disabled)return;
+  if(!text.trim()&&!draft.photo&&!draft.file)return chatStatus('Add a conversation or screenshot first.');
+  if(new Blob([text]).size>4000000)return chatStatus('Split this conversation into smaller chats under 4 MB.');
+  draft.id??=uuid();
+  draft.made??=Date.now();
+  const item={id:draft.id,made:draft.made,kind:'chat',text,date:$('chatDate').value,
+    chat_title:$('chatTitle').value.trim(),photo:draft.photo||null};
+  $('chatFields').disabled=true;chatStatus('Saving…');
+  try{
+    if(draft.file){
+      if(!draft.upload){
+        const name=uuid()+'.jpg';
+        await request(bucket+path(name),'POST',await shrink(draft.file));
+        draft.upload=name;
+      }
+      item.photo=draft.upload;
+    }
+    await saveItem(item);
+    chats=chats.filter(c=>c.id!==item.id).concat(item);
+    $('chatSearch').value='';resetChat();drawChats();chatStatus('Chat saved to private cloud ✓');
+    if(draft.photo&&draft.photo!==item.photo)await discard(draft.photo,chatStatus);
+  }catch{chatStatus('Chat not saved. Check your connection and try again.')}
+  finally{$('chatFields').disabled=false}
+};
+$('chatSearch').oninput=drawChats;
+function drawChats(){
+  const list=$('chatList'),query=$('chatSearch').value.trim().toLowerCase();
+  list.replaceChildren();
+  const matches=chats.filter(c=>[c.chat_title,c.text,nice(c.date)].some(s=>s?.toLowerCase().includes(query)))
+    .sort((a,b)=>b.date.localeCompare(a.date)||b.made-a.made);
+  if(!matches.length)el('p',query?'No matching chats.':'Your saved chats will appear here.',list).className='mut';
+  for(const c of matches){
+    const box=el('details','',list);
+    const title=c.chat_title||c.text.trim().split('\n',1)[0].slice(0,75)||'Screenshot';
+    const heading=el('summary',title,box);
+    el('time',nice(c.date),heading).className='mut';
+    box.ontoggle=()=>{
+      if(!box.open||box.childElementCount>1)return;
+      if(c.text)el('p',c.text,box);
+      if(c.photo)showPhoto(c,box);
+      const row=el('div','',box);row.className='row';
+      const edit=el('button','Edit',row),del=el('button','Delete chat',row);
+      edit.onclick=()=>{
+        if($('chatFields').disabled||chatDirty&&!confirm('Discard unsaved chat changes?'))return;
+        resetChat(c);$('chatTitle').focus();scrollTo(0,0);
+      };
+      del.onclick=async()=>{
+        if($('chatFields').disabled||!confirm('Permanently delete this chat and its screenshot?'))return;
+        edit.disabled=del.disabled=true;
+        try{
+          await remove(c.id);
+          if(chatDraft.id===c.id)resetChat();
+          chats=chats.filter(x=>x.id!==c.id);drawChats();chatStatus('Chat deleted.');
+          if(c.photo)await discard(c.photo,chatStatus);
+        }catch{edit.disabled=del.disabled=false;chatStatus('Could not delete this chat. Try again.')}
+      };
+    };
+  }
 }

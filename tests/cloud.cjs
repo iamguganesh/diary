@@ -17,6 +17,11 @@ await p.route(endpoint+'/**',r=>{
  assert.equal(req.headers().authorization,'Bearer test');
  if(q.includes('/rest/')){
  if(m==='POST'){const item=req.postDataJSON();rows.set(item.id,item)}
+ if(m==='PATCH'){
+  const item=rows.get(url.searchParams.get('id').slice(3));
+  assert.equal(item.kind,'note');Object.assign(item,req.postDataJSON());
+  return r.fulfill({json:[item]});
+ }
  if(m==='DELETE')rows.delete(url.searchParams.get('id').slice(3));
  if(m==='GET')return r.fulfill({json:[...rows.values()]});
  }
@@ -45,15 +50,39 @@ const home=async()=>{
  await p.waitForSelector('#homePage');
  assert.equal(await p.locator('#diary > section:visible').count(),0);
 };
-assert.deepEqual(await p.locator('#homePage button').allTextContents(),['To-do','Notes','Lists','Photos']);
+assert.deepEqual(await p.locator('#homePage button').allTextContents(),['To-do','Notes','Lists','Photos','Chats']);
 assert.equal(await p.locator('#diary > section:visible').count(),0);
 if(process.env.CAPTURE)await p.screenshot({path:'/tmp/diary-menu.png'});
 await openPage('todo');
 await p.fill('#task','task');await p.press('#task','Enter');await p.waitForSelector('#todos label');
 await p.goBack();await p.waitForSelector('#homePage');
-await openPage('notes');
-await p.setInputFiles('#chatfile',{name:'chat.txt',mimeType:'text/plain',buffer:Buffer.from('A: Hello\nB: Bye')});
-await p.waitForFunction(()=>document.querySelector('#text').value.includes('Hello'));
+await openPage('chats');
+await p.setInputFiles('#chatfile',{name:'Weekend.txt',mimeType:'text/plain',buffer:Buffer.from('A: Hello\nB: Bye')});
+await p.waitForFunction(()=>document.querySelector('#chatText').value.includes('Hello'));
+await p.setInputFiles('#chatImage','icon-192.png');
+await p.click('#saveChat');await p.waitForSelector('#chatList summary');
+assert.equal([...rows.values()].filter(x=>x.kind==='chat').length,1);
+await home();await openPage('photos');
+assert.equal(await p.locator('figure').count(),0);
+await home();await openPage('notes');
+assert.equal(await p.locator('article').count(),0);
+await home();await openPage('chats');
+await p.reload();await login();
+await p.fill('#chatSearch','missing');assert.equal(await p.locator('#chatList details').count(),0);
+await p.fill('#chatSearch','Hello');await p.click('#chatList summary');
+await p.waitForSelector('#chatList details p');
+assert.equal(await p.innerText('#chatList details p'),'A: Hello\nB: Bye');
+await p.getByText('View photo',{exact:true}).click();await p.waitForSelector('#chatList img');
+await p.getByText('Edit',{exact:true}).click();
+await p.fill('#chatText','New text');await p.click('#saveChat');
+await p.waitForSelector('#chatList details:not([open])');
+await p.click('#chatList summary');await p.waitForSelector('#chatList details p');
+assert.equal(await p.innerText('#chatList details p'),'New text');
+p.on('dialog',d=>d.accept());
+await p.getByText('Delete chat',{exact:true}).click();
+await p.waitForSelector('#chatList details',{state:'detached'});
+await home();await openPage('notes');
+await p.fill('#text','A: Hello\nB: Bye');
 await p.setInputFiles('#photo','icon-192.png');await p.click('#save');
 await p.waitForSelector('article');assert.equal(rows.size,2);
 assert.equal(await p.evaluate(()=>localStorage.length),0);
@@ -61,7 +90,7 @@ await p.click('#logout');await p.waitForSelector('#login');await login();
 assert.equal(await p.innerText('article p'),'A: Hello\nB: Bye');
 await p.click('article button');await p.waitForSelector('article img');
 assert.equal(await p.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
-p.on('dialog',d=>d.accept());await p.getByText('Delete',{exact:true}).click();await p.waitForSelector('article',{state:'detached'});await p.waitForTimeout(300);
+await p.getByText('Delete',{exact:true}).click();await p.waitForSelector('article',{state:'detached'});await p.waitForTimeout(300);
 assert.equal(rows.size,1);assert.equal(photo,null);await p.evaluate(()=>localStorage.setItem('diary',JSON.stringify([{id:'old',text:'browser note',made:123,date:'2026-01-01'}])));
 await p.reload();await login();assert.equal(rows.size,1);
 await p.click('#import');await p.waitForSelector('article');
@@ -114,5 +143,10 @@ await p.goBack();await p.waitForSelector('#homePage');
 await openPage('notes');
 assert.equal(await p.inputValue('#text'),'Draft via back');
 await p.waitForSelector('article p:text("Draft via back")');
+await p.locator('article').filter({hasText:'browser note'}).getByText('Move to Chats').click();
+await p.waitForSelector('article p:text("browser note")',{state:'detached'});
+await home();await openPage('chats');
+await p.waitForSelector('#chatList summary:text("browser note")');
+assert.equal([...rows.values()].filter(x=>x.kind==='chat').length,1);
 assert.deepEqual(errors,[]);console.log('PASS');
 }finally{await b.close()}})()
