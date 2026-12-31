@@ -1,0 +1,54 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+(async()=>{
+const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+try{
+const p=await b.newPage({viewport:{width:375,height:820}});p.setDefaultTimeout(5000);
+const errors=[];p.on('pageerror',e=>errors.push(e.message));
+const rows=new Map();let photo;
+await p.route('https://example.org/diary/**',r=>r.fulfill({path:process.cwd()+'/'+(r.request().url().split('/').pop()||'index.html')}));
+const endpoint=require('fs').readFileSync('diary.js','utf8').match(/const BASE='([^']+)'/)[1];
+await p.route(endpoint+'/**',r=>{
+ const req=r.request(),url=new URL(req.url()),m=req.method(),q=url.pathname;
+ if(q.includes('/signup')){
+ assert.equal(url.searchParams.get('redirect_to'),'https://example.org/diary/');
+ return r.fulfill({json:{}})
+ }
+ if(q.includes('/token'))return r.fulfill({json:{user:{id:'abc',email:'sample@example.org'},access_token:'test',expires_at:Date.now()/1000+7200}});
+ assert.equal(req.headers().authorization,'Bearer test');
+ if(q.includes('/rest/')){
+ if(m==='POST'){const item=req.postDataJSON();rows.set(item.id,item)}
+ if(m==='DELETE')rows.delete(url.searchParams.get('id').slice(3));
+ if(m==='GET')return r.fulfill({json:[...rows.values()]});
+ }
+ if(q.includes('/storage/')){
+ if(m==='POST')photo=req.postDataBuffer();
+ if(m==='GET')return r.fulfill({body:photo,contentType:'image/jpeg'});
+ if(m==='DELETE')photo=null;
+ }
+ return r.fulfill({json:{}});
+});
+await p.goto('https://example.org/diary/');
+const login=async()=>{await p.fill('#email','sample@example.org');await p.fill('#password','example-test');await p.click('#enter');await p.waitForSelector('#diary')};
+assert.equal(await p.isVisible('#diary'),false);
+await p.fill('#email','sample@example.org');await p.fill('#password','example-test');await p.click('#signup');
+await p.waitForFunction(()=>document.querySelector('#message').textContent.includes('Check your email'));
+assert.equal(await p.isVisible('#diary'),false);
+await login();
+await p.fill('#task','task');await p.press('#task','Enter');await p.waitForSelector('#todos label');
+await p.setInputFiles('#chatfile',{name:'chat.txt',mimeType:'text/plain',buffer:Buffer.from('A: Hello\nB: Bye')});
+await p.waitForFunction(()=>document.querySelector('#text').value.includes('Hello'));
+await p.setInputFiles('#photo','icon-192.png');await p.click('#save');
+await p.waitForSelector('article');assert.equal(rows.size,2);
+assert.equal(await p.evaluate(()=>localStorage.length),0);
+await p.click('#logout');await p.waitForSelector('#login');await login();
+assert.equal(await p.innerText('article p'),'A: Hello\nB: Bye');
+await p.click('article button');await p.waitForSelector('article img');
+assert.equal(await p.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+p.on('dialog',d=>d.accept());await p.getByText('Delete',{exact:true}).click();await p.waitForSelector('article',{state:'detached'});await p.waitForTimeout(300);
+assert.equal(rows.size,1);assert.equal(photo,null);await p.evaluate(()=>localStorage.setItem('diary',JSON.stringify([{id:'old',text:'browser note',made:123,date:'2026-01-01'}])));
+await p.reload();await login();assert.equal(rows.size,1);
+await p.click('#import');await p.waitForSelector('article');
+assert.equal(await p.innerText('article p'),'browser note');
+assert.equal(rows.size,2);
+assert.deepEqual(errors,[]);console.log('PASS');
+}finally{await b.close()}})()

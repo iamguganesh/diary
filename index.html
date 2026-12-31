@@ -10,8 +10,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>My Diary</title>
-<meta name="claude:search" content="A personal diary for writing notes. Each note is filed under today, or under a date mentioned in the text such as yesterday or 10 days ago. Notes are grouped by day and can be searched, edited and deleted.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://jbyzyqpyvclloeqbzzkv.supabase.co; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <style>
 :root{color-scheme:light;--bg:#e9eef3;--paper:#fff;--ink:#17263d;--mut:#5b6b82;--line:#c8d3df;--acc:#2447b5;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#101723;--paper:#1a2333;--ink:#e6ecf5;--mut:#9aa9c0;--line:#313e55;--acc:#93aeff;--on:#101723}}
@@ -32,6 +32,18 @@ article{background:var(--paper);border-radius:6px;padding:.75rem;margin:.5rem 0}
 article p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 article img{display:block;max-width:100%;border-radius:6px;margin-top:.5rem}
 article button{font-size:.8rem;padding:.2rem .6rem}
+[hidden]{display:none!important}
+#login{max-width:24rem;margin:2rem auto;padding:1.4rem;background:var(--paper);border-radius:16px}
+#login input,#login button{width:100%;margin:.35rem 0 .85rem}
+#login h2{margin-top:0;border:0;font-size:1.32rem}
+#login p{margin:.4rem 0 1rem}
+#login img{border-radius:12px}
+#enter{background:var(--acc);color:var(--on)}
+#account{overflow-wrap:anywhere;flex:1}
+#status,#message{overflow-wrap:anywhere}
+#picked{max-width:100%}
+#photorow button, #chat{font-size:.9rem}
+button:disabled{opacity:.6}
 </style>
 </head>
 <body>
@@ -41,210 +53,38 @@ article button{font-size:.8rem;padding:.2rem .6rem}
 <summary><b>Add to Home screen</b></summary>
 <p class="mut">First open this page’s link in your phone’s browser.<br>Android (Chrome): tap ⋮, then “Add to Home screen”.<br>iPhone (Safari): tap Share, then “Add to Home Screen”.</p>
 </details>
+<form id="login">
+<img src="./icon-192.png" width="48" height="48" alt="">
+<h2>Open your diary</h2>
+<p class="mut">Sign in to see your private notes, photos and saved chats.</p>
+<label>Email<input type="email" id="email" autocomplete="username" required></label>
+<label>Password<input type="password" id="password" autocomplete="current-password" required></label>
+<button id="enter" type="submit">Sign in</button>
+<button id="signup" type="submit">Create account</button>
+<p class="mut">For signup, use your Supabase team email. Confirm the email, then return here to sign in.</p>
+<div id="message" role="status"></div>
+</form>
+<section id="diary" hidden>
+<div class="row"><span class="mut" id="account"></span><button id="logout">Sign out</button></div>
+<button id="import" hidden>Copy old browser notes and tasks to this account</button>
 <h2>To-do</h2>
 <form id="tform" class="row"><input id="task" placeholder="Add a to-do" aria-label="New to-do" style="flex:1;min-width:0"><button>Add</button></form>
 <div id="todos"></div>
 <h2>Notes</h2>
-<textarea id="text" placeholder="What happened? Try “10 days ago I met…”" aria-label="Your note"></textarea>
+<textarea id="text" placeholder="Write a note or paste a chat…" aria-label="Your note"></textarea>
 <div class="row">
 <label class="mut" for="date">Date</label><input type="date" id="date">
 <button id="save" disabled>Done</button>
 </div>
-<div class="row" id="photorow" hidden><span class="mut">Add photo from</span><button id="bcam">Camera</button><button id="bgal">Gallery</button><button id="bfiles">Files</button><input type="file" id="cam" accept="image/*" capture="environment" hidden><input type="file" id="photo" accept="image/*" hidden><input type="file" id="files" hidden><span class="mut" id="picked" style="overflow-wrap:anywhere"></span></div>
+<div class="row" id="photorow"><button id="chat">Import chat (.txt)</button><input type="file" id="chatfile" accept=".txt,text/plain" hidden><button id="bcam">Camera</button><button id="bgal">Gallery</button><input type="file" id="cam" accept="image/*" capture="environment" hidden><input type="file" id="photo" accept="image/*" hidden><span class="mut" id="picked" style="overflow-wrap:anywhere"></span></div>
+<div class="mut">One compressed photo per entry, up to 1600 px. Keep originals for full quality.</div>
 <div class="mut" id="hint" aria-live="polite"></div>
 <div class="mut" id="status" aria-live="polite">Opening your diary…</div>
 <div class="row"><input id="find" type="search" placeholder="Search notes" aria-label="Search notes"></div>
-<div class="row"><button id="view">Show as list</button><button id="backup" hidden>Download backup</button></div>
+<div class="row"><button id="view">Show as list</button></div>
 <div id="list"></div>
+</section>
 </main>
-<script>
-const $=id=>document.getElementById(id);
-const pad=n=>String(n).padStart(2,'0');
-const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const M=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
-const W={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
-const MR='(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
-
-function findDate(s){
-  s=s.toLowerCase();
-  const now=new Date();now.setHours(12,0,0,0);
-  const back=n=>{const d=new Date(now);d.setDate(d.getDate()-n);return d};
-  const make=(y,m,day)=>{
-    let yr=y?+y:now.getFullYear();if(yr<100)yr+=2000;
-    let d=new Date(yr,m,+day,12);
-    if(!y&&d>now)d=new Date(yr-1,m,+day,12);
-    return d.getDate()===+day&&d.getMonth()===m?d:null;
-  };
-  let x;
-  if(x=s.match(/\b(\d{4})-(\d\d?)-(\d\d?)\b/))return make(x[1],x[2]-1,x[3]);
-  if(x=s.match(/\b(\d\d?)[\/.-](\d\d?)[\/.-](\d{4}|\d\d)\b/))return make(x[3],x[2]-1,x[1]);
-  if(x=s.match(new RegExp('\\b(\\d\\d?)(?:st|nd|rd|th)?\\s+(?:of\\s+)?'+MR+'\\b,?\\s*(\\d{4})?')))return make(x[3],M.indexOf(x[2].slice(0,3)),x[1]);
-  if(x=s.match(new RegExp('\\b'+MR+'\\s+(\\d\\d?)(?:st|nd|rd|th)?\\b,?\\s*(\\d{4})?')))return make(x[3],M.indexOf(x[1].slice(0,3)),x[2]);
-  if(x=s.match(/\b(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+(day|week|month)s?\s+(?:ago|back|before)\b/)){
-    const n=W[x[1]]||+x[1];
-    if(x[2]!=='month')return back(n*(x[2]==='week'?7:1));
-    const d=new Date(now);d.setDate(1);d.setMonth(d.getMonth()-n);
-    d.setDate(Math.min(now.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
-    return d;
-  }
-  if(/\bday before yesterday\b/.test(s))return back(2);
-  if(/\byesterday\b/.test(s))return back(1);
-  if(x=s.match(/\blast\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/)){
-    const t=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'].indexOf(x[1]);
-    return back((now.getDay()-t+7)%7||7);
-  }
-  return null;
-}
-const nice=s=>new Date(s+'T12:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
-
-let notes=[],col=null,cur={},manual=false,timer=0,queue=Promise.resolve(true);
-let todos=[],tcol=null,ready=false,assets=null,asList=false;
-function drawTodos(){
-  const box=$('todos');box.textContent='';
-  for(const t of [...todos].sort((a,b)=>a.done-b.done||a.made-b.made)){
-    const r=el('div','',box);r.className='row';r.style.flexWrap='nowrap';
-    const l=el('label','',r);l.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere';
-    const c=el('input','',l);c.type='checkbox';c.checked=t.done;c.style.marginRight='.6rem';
-    const s=el('span',t.text,l);if(t.done){s.style.textDecoration='line-through';s.className='mut'}
-    c.onchange=()=>putTodo({...t,done:c.checked});
-    const x=el('button','✕',r);x.setAttribute('aria-label','Delete to-do');x.onclick=()=>putTodo(t,true);
-  }
-}
-async function putTodo(t,remove){
-  const {id,...data}=t;
-  try{
-    if(tcol)await(remove?tcol.doc(id).delete():tcol.doc(id).set(data));
-    todos=todos.filter(o=>o.id!==id);if(!remove)todos.push(t);
-    if(!tcol)localStorage.setItem('todos',JSON.stringify(todos));
-  }catch(e){$('status').textContent='Could not save the to-do. Try again.'}
-  drawTodos();
-}
-$('tform').onsubmit=async e=>{
-  e.preventDefault();
-  const text=$('task').value.trim();if(!text||!ready)return;
-  $('task').value='';
-  await putTodo({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),text,done:false,made:Date.now()});
-};
-function refresh(){
-  const found=findDate($('text').value);
-  if(!manual)$('date').value=iso(found||new Date());
-  $('hint').textContent='Will save under '+($('date').value?nice($('date').value):'today');
-}
-function reset(){$('text').value='';$('picked').textContent='';cur={};manual=false;refresh()}
-function el(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.appendChild(e);return e}
-function render(){
-  const q=$('find').value.toLowerCase(),list=$('list');list.textContent='';
-  const shown=notes.filter(n=>(n.text+' '+nice(n.date)).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date)||b.made-a.made);
-  if(!shown.length)el('p',q?'No notes match.':'No notes yet. Write your first one above.',list).className='mut';
-  let day='',year='';
-  if(asList){
-    for(const n of shown){
-      const y=n.date.slice(0,4);
-      if(y!==year){year=y;el('h2',y,list)}
-      if(n.date!==day){day=n.date;el('b',n.date.slice(8)+'/'+n.date.slice(5,7),list).style.cssText='display:block;margin-top:.6rem'}
-      el('div',(n.text.split('\n')[0]||'Photo')+(n.photo?' 📷':''),list).style.overflowWrap='anywhere';
-    }
-    return;
-  }
-  for(const n of shown){
-    if(n.date!==day){day=n.date;el('h2',nice(day),list)}
-    const a=el('article','',list);el('p',n.text,a);
-    if(n.photo){const i=el('img','',a);i.src='/_blob/'+n.photo;i.alt='Photo from '+nice(n.date);i.loading='lazy'}
-    const r=el('div','',a);r.className='row';
-    el('button','Edit',r).onclick=()=>{flush();cur={id:n.id,made:n.made,photo:n.photo};manual=true;$('text').value=n.text;$('date').value=n.date;refresh();$('text').focus();scrollTo(0,0)};
-    const del=el('button','Delete',r);let armed=false;
-    del.onclick=async()=>{
-      if(!armed){armed=true;del.textContent='Tap again to delete';return}
-      try{
-        if(col)await col.doc(n.id).delete();
-        if(assets&&n.photo)assets.delete(n.photo).catch(()=>{});
-        notes=notes.filter(o=>o.id!==n.id);local();
-        if(cur.id===n.id){cur.dead=true;clearTimeout(timer);reset()}
-        render();
-      }catch(e){$('status').textContent='Could not delete. Try again.'}
-    };
-  }
-}
-function local(){if(col)return;try{localStorage.setItem('diary',JSON.stringify(notes))}catch(e){$('status').textContent='This browser is not keeping notes.'}}
-async function write(c,text,date){
-  if(c.dead)return true;
-  c.id=c.id||Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  c.made=c.made||Date.now();
-  const file=c.file,old=c.photo;
-  try{
-    $('status').textContent='Saving…';
-    if(file&&assets){c.photo=(await assets.upload(await shrink(file))).id;if(c.file===file)c.file=null}
-    const data={text,date,made:c.made};if(c.photo)data.photo=c.photo;
-    if(col)await col.doc(c.id).set(data);
-    if(old&&old!==c.photo&&assets)assets.delete(old).catch(()=>{});
-    notes=notes.filter(n=>n.id!==c.id).concat({id:c.id,...data});local();render();
-    $('status').textContent=col?'Saved ✓':'Saved in this browser only ✓';
-    return true;
-  }catch(e){c.dirty=true;$('status').textContent='Not saved. Your text is still here, tap Done to retry.';return false}
-}
-function flush(){
-  clearTimeout(timer);
-  const c=cur,text=$('text').value.trim();
-  if($('save').disabled){if(c.dirty)timer=setTimeout(flush,1000);return Promise.resolve(false)}
-  if(!c.dirty||(!text&&!c.file&&!c.photo))return queue;
-  c.dirty=false;
-  const date=$('date').value||iso(new Date());
-  return queue=queue.then(()=>write(c,text,date));
-}
-function changed(){cur.dirty=true;clearTimeout(timer);timer=setTimeout(flush,1000)}
-$('save').onclick=async()=>{const c=cur;if(await flush()&&c===cur&&!c.dirty)reset()};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
-async function shrink(f){
-  const u=URL.createObjectURL(f),i=new Image();i.src=u;
-  try{await i.decode()}finally{URL.revokeObjectURL(u)}
-  const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');
-  c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);
-  c.getContext('2d').drawImage(i,0,0,c.width,c.height);
-  return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('photo')),'image/jpeg',.82));
-}
-$('view').onclick=()=>{asList=!asList;$('view').textContent=asList?'Show full notes':'Show as list';render()};
-$('text').oninput=()=>{refresh();changed()};
-for(const [btn,id] of [['bcam','cam'],['bgal','photo'],['bfiles','files']]){
-  $(btn).onclick=()=>$(id).click();
-  $(id).onchange=()=>{
-    const f=$(id).files[0];$(id).value='';if(!f)return;
-    if(!/^image\//.test(f.type)){$('picked').textContent='That file is not a photo.';return}
-    cur.file=f;$('picked').textContent='Added: '+f.name;changed();
-  };
-}
-$('date').oninput=()=>{manual=true;refresh();changed()};
-$('find').oninput=render;
-refresh();
-function useLocal(){
-  try{notes=JSON.parse(localStorage.getItem('diary'))||[]}catch(e){}
-  try{todos=JSON.parse(localStorage.getItem('todos'))||[]}catch(e){}
-  ready=true;drawTodos();
-  $('status').textContent='Notes are saved only in this browser.';$('save').disabled=false;render();
-}
-(async()=>{
-  if(!window.claude||!window.claude.use)return useLocal();
-  try{
-    const db=await claude.use('db'),user=await claude.use('user');
-    if(!db||!user)return useLocal();
-    const uid=await user.id();
-    col=db.collection('data/users/'+uid);
-    tcol=db.collection('data/users/'+uid+'/lists/todos');
-    tcol.onSnapshot(s=>{todos=s.docs.map(d=>({id:d.id,...d.data()}));ready=true;drawTodos()},()=>{$('status').textContent='Could not load your to-dos. Reopen the page.'});
-    col.onSnapshot(s=>{
-      notes=s.docs.map(d=>({id:d.id,...d.data()}));
-      $('status').textContent='';$('save').disabled=false;render();
-    },()=>{$('status').textContent='Could not load your notes. Reopen the page.'});
-  }catch(e){$('status').textContent='Could not load your notes. Reopen the page.'}
-  try{
-    const dl=await claude.use('downloads');
-    if(dl){$('backup').hidden=false;$('backup').onclick=async()=>{
-      await flush();
-      const text='MY DIARY BACKUP\n\nTO-DO\n'+todos.map(t=>(t.done?'[x] ':'[ ] ')+t.text).join('\n')+'\n\nNOTES\n'+[...notes].sort((a,b)=>a.date.localeCompare(b.date)||a.made-b.made).map(n=>'\n'+n.date+(n.photo?' (has photo)':'')+'\n'+n.text).join('\n');
-      try{await dl.save({filename:'my-diary-'+iso(new Date())+'.txt',data:text})}catch(e){$('status').textContent='Backup was not downloaded.'}
-    }}
-  }catch(e){}
-  try{assets=await claude.use('assets');if(assets)$('photorow').hidden=false}catch(e){}
-})();
-</script>
+<script src="./diary.js" defer></script>
 </body>
 </html>
