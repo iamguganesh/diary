@@ -50,5 +50,46 @@ await p.reload();await login();assert.equal(rows.size,1);
 await p.click('#import');await p.waitForSelector('article');
 assert.equal(await p.innerText('article p'),'browser note');
 assert.equal(rows.size,2);
+await p.fill('#datedText','Appointment');
+await p.fill('#itemDate','2028-05-17');
+await p.click('#datedForm button');
+await p.waitForSelector('#datedItems time[datetime="2028-05-17"]');
+await p.fill('#datedText','Today item');
+await p.click('#datedForm button');
+const today=await p.evaluate(()=>iso(new Date()));
+await p.waitForSelector('#datedItems time[datetime="'+today+'"]');
+for(const text of ['First','Second']){
+ await p.fill('#plainText',text);
+ await p.click('#plainForm button');
+ await p.waitForSelector('#plainItems span:text("'+text+'")');
+}
+assert.equal([...rows.values()].filter(x=>x.kind==='list'&&x.date===null).length,2);
+await p.click('#pageSwitch');await p.waitForSelector('#photosPage');
+assert.equal(await p.isVisible('#homePage'),false);
+await p.setInputFiles('#galleryFiles','icon-192.png');
+await p.waitForSelector('#gallery img');
+await p.click('.preview');await p.waitForSelector('#viewer[open] img');
+await p.click('#closePhoto');
+await p.reload();await login();
+await p.waitForSelector('#gallery img');
+await p.click('#pageSwitch');
+await p.waitForSelector('#homePage');
+assert.equal(await p.locator('article').count(),1);
+assert.deepEqual(await p.locator('#plainItems span').allTextContents(),['First','Second']);
+assert.equal(await p.locator('#datedItems time').count(),2);
+await p.locator('#plainItems button').first().click();
+await p.fill('#plainText','Edited');
+await p.click('#plainForm button');
+await p.waitForSelector('#plainItems span:text("Edited")');
+await p.locator('#plainItems li').first().getByText('Delete').click();
+await p.waitForSelector('#plainItems span:text("Edited")',{state:'detached'});
+assert.deepEqual(await p.locator('#plainItems span').allTextContents(),['Second']);
+for(const width of [320,375,412]){
+ await p.setViewportSize({width,height:820});
+ assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+}
+await p.click('#pageSwitch');
+await p.getByText('Delete photo',{exact:true}).click();
+await p.waitForSelector('#gallery figure',{state:'detached'});
 assert.deepEqual(errors,[]);console.log('PASS');
 }finally{await b.close()}})()

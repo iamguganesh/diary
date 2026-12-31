@@ -59,7 +59,7 @@ function reset(){$('text').value='';$('picked').textContent='';cur={};manual=fal
 function el(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.appendChild(e);return e}
 function render(){
   const q=$('find').value.toLowerCase(),list=$('list');list.textContent='';
-  const shown=notes.filter(n=>(n.text+' '+nice(n.date)).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date)||b.made-a.made);
+  const shown=notes.filter(n=>n.text||!n.photo).filter(n=>(n.text+' '+nice(n.date)).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date)||b.made-a.made);
   if(!shown.length)el('p',q?'No notes match.':'No notes yet. Write your first one above.',list).className='mut';
   let day='',year='';
   if(asList){
@@ -151,7 +151,8 @@ async function loadItems(){
     all.push(...rows);offset+=rows.length;if(rows.length<200)break;
   }
   notes=all.filter(n=>n.kind==='note');todos=all.filter(n=>n.kind==='todo');
-  render();drawTodos();
+  items=all.filter(n=>n.kind==='list');
+  drawLists();render();drawTodos();
 }
 async function putTodo(t,del){
   try{
@@ -182,6 +183,7 @@ async function write(c,text,date,file){
     if(file===c.file)c.file=null;
     notes=notes.filter(n=>n.id!==c.id).concat(item);render();
     statusText('Saved to private cloud ✓');
+    if(!text&&item.photo)statusText('Saved in Photos ✓');
     if(old&&old!==c.photo)await discard(old);
     return true;
   }catch{c.dirty=true;statusText('Not saved. Check your connection and tap Done to retry.');return false}
@@ -189,7 +191,8 @@ async function write(c,text,date,file){
 function flush(){
   clearTimeout(timer);
   const c=cur,text=$('text').value.trim(),file=c.file,date=$('date').value||iso(new Date());
-  if(!c.dirty||(!text&&!file&&!c.photo))return queue;
+  if(!c.dirty)return queue;
+  if(!text&&!file&&!c.photo){c.dirty=false;return queue;}
   c.dirty=false;
   return queue=queue.then(()=>write(c,text,date,file));
 }
@@ -271,7 +274,7 @@ $('login').onsubmit=async e=>{
     await loadItems();refresh();
     $('account').textContent=session.user.email;
     $('import').hidden=!legacy().length;
-    $('login').reset();$('login').hidden=true;$('diary').hidden=false;
+    $('login').reset();$('login').hidden=true;$('diary').hidden=false;showPage();
     $('save').disabled=false;statusText('Private cloud • Wait for “Saved” before closing.');
   }catch(e){
     message(e.message==='429'?'Too many attempts. Please wait and try again.':session?'Could not load your diary. Try again.':signup?'Could not create an account. Use your Supabase team email and a strong password.':'Check your connection, confirmed email and password.');
@@ -285,3 +288,178 @@ $('logout').onclick=async()=>{
   location.reload();
 };
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+
+let items=[];
+const listStatus=message=>$('listStatus').textContent=message;
+function drawLists(){
+  const dated=$('datedItems'),plain=$('plainItems');
+  dated.replaceChildren();plain.replaceChildren();
+  let day;
+  for(const item of [...items].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||a.made-b.made||a.id.localeCompare(b.id))){
+    if(item.date && item.date!==day){
+      day=item.date;
+      el('time',nice(day),dated).dateTime=day;
+    }
+    const row=item.date?el('div','',dated):el('li','',plain);
+    if(item.date)row.className='entry';
+    el('span',item.text,row);
+    const actions=el('div','',row);actions.className='actions';
+    const edit=el('button','Edit',actions),del=el('button','Delete',actions);
+    edit.onclick=()=>{
+      const input=$(item.date?'datedText':'plainText');
+      if(input.value && !confirm('Replace your unfinished item?'))return;
+      input.value=item.text;
+      input.form.dataset.edit=item.id;
+      input.form.querySelector('button').textContent='Save';
+      if(item.date)$('itemDate').value=item.date;
+      input.focus();
+    };
+    del.onclick=async()=>{
+      if(!confirm('Delete this list item?'))return;
+      del.disabled=true;
+      try{
+        await remove(item.id);
+        items=items.filter(i=>i.id!==item.id);
+        const form=$(item.date?'datedForm':'plainForm');
+        if(form.dataset.edit===item.id)clearItem(form);
+        drawLists();listStatus('Item deleted.');
+      }catch{del.disabled=false;listStatus('Could not delete. Try again.')}
+    };
+  }
+}
+function clearItem(form){
+  form.reset();delete form.dataset.edit;
+  form.querySelector('button').textContent='Add';
+  if(form.id==='datedForm')setToday();
+}
+function setToday(){
+  $('itemDate').value=iso(new Date());
+  delete $('itemDate').dataset.manual;
+}
+setToday();
+$('itemDate').oninput=()=>{$('itemDate').dataset.manual='yes'};
+$('datedText').oninput=()=>{
+  if(!$('itemDate').dataset.manual&&!$('datedForm').dataset.edit)
+    $('itemDate').value=iso(findDate($('datedText').value)||new Date());
+};
+for(const prefix of ['dated','plain']){
+  const form=$(prefix+'Form'),input=$(prefix+'Text');
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const text=input.value.trim();
+    if(!text||input.disabled)return;
+    const prev=items.find(i=>i.id===form.dataset.edit);
+    if(prefix==='dated'&&!prev&&!$('itemDate').dataset.manual)$('itemDate').value=iso(findDate(text)||new Date());
+    const date=prefix==='dated'?$('itemDate').value||iso(new Date()):null;
+    const item={id:prev?.id||uuid(),kind:'list',made:prev?.made??Date.now(),text,date};
+    for(const control of form.elements)control.disabled=true;
+    listStatus('Saving…');
+    try{
+      await saveItem(item);
+      items=items.filter(i=>i.id!==item.id).concat(item);
+      clearItem(form);drawLists();listStatus('Saved to private cloud ✓');
+    }catch{listStatus('Not saved. Try again.')}
+    finally{for(const control of form.elements)control.disabled=false}
+  };
+}
+
+const photoStatus=message=>$('photoStatus').textContent=message;
+const previews=new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.isIntersecting){
+    previews.unobserve(entry.target);
+    entry.target.loadImage();
+  }
+},{rootMargin:'160px'});
+function drawGallery(){
+  previews.disconnect();
+  const gallery=$('gallery');gallery.replaceChildren();
+  const photos=notes.filter(n=>n.photo).sort((a,b)=>b.date.localeCompare(a.date)||b.made-a.made);
+  if(!photos.length)el('p','No photos yet.',gallery);
+  for(const n of photos){
+    const card=el('figure','',gallery);
+    const button=el('button','Loading…',card);button.className='preview';
+    button.disabled=true;
+    button.loadImage=async()=>{
+      button.disabled=true;
+      try{
+        const blob=await request('/storage/v1/object/authenticated/diary-photos/'+path(n.photo));
+        if(!button.isConnected)return;
+        const img=new Image();img.alt='Photo from '+nice(n.date);
+        const url=URL.createObjectURL(blob);img.src=url;
+        try{await img.decode()}finally{URL.revokeObjectURL(url)}
+        button.replaceChildren(img);
+        button.onclick=()=>{
+          $('fullPhoto').src=URL.createObjectURL(blob);
+          $('viewer').showModal();
+        };
+      }catch{button.textContent='Retry photo';button.onclick=button.loadImage}
+      finally{button.disabled=false}
+    };
+    previews.observe(button);
+    el('figcaption',nice(n.date),card);
+    if(n.text){
+      el('small','Attached to note',card).className='mut';
+    }else{
+      const del=el('button','Delete photo',card);
+      del.onclick=async()=>{
+        if(!confirm('Delete this photo from your diary?'))return;
+        del.disabled=true;
+        try{
+          await remove(n.id);
+          notes=notes.filter(x=>x.id!==n.id);
+          if(cur.id===n.id){clearTimeout(timer);reset()}
+          drawGallery();render();
+          await request('/storage/v1/object/diary-photos','DELETE',{prefixes:[path(n.photo)]});
+          photoStatus('Photo deleted.');
+        }catch{del.disabled=false;photoStatus('Could not finish deleting the photo.')}
+      };
+    }
+  }
+}
+$('closePhoto').onclick=()=>$('viewer').close();
+$('viewer').onclose=()=>{
+  URL.revokeObjectURL($('fullPhoto').src);
+  $('fullPhoto').removeAttribute('src');
+};
+function showPage(){
+  if(!session||$('diary').hidden)return;
+  const photos=location.hash==='#photos';
+  $('photosPage').hidden=!photos;$('homePage').hidden=photos;
+  $('pageSwitch').textContent=photos?'← Diary':'Photos';
+  if(photos)drawGallery();
+  else{
+    $('viewer').close();
+    previews.disconnect();$('gallery').replaceChildren();
+  }
+  scrollTo(0,0);
+}
+$('pageSwitch').onclick=async()=>{
+  if(location.hash==='#photos'){
+    history.replaceState(null,'',location.pathname);showPage();
+  }else if(await flush()&&!cur.dirty){
+    location.hash='photos';
+  }else alert('Please finish saving your note first.');
+};
+window.addEventListener('hashchange',showPage);
+for(const [id,button] of [['galleryFiles','uploadPhotos'],['galleryCamera','takePhoto']]){
+  $(button).onclick=()=>$(id).click();
+  $(id).onchange=async()=>{
+    const files=Array.from($(id).files);$(id).value='';
+    if(!files.length)return;
+    $('uploadPhotos').disabled=$('takePhoto').disabled=$('logout').disabled=true;
+    let saved=0;
+    for(const [i,file] of files.entries()){
+      photoStatus('Saving '+(i+1)+' of '+files.length+'…');
+      const photo=uuid()+'.jpg';
+      try{
+        await request(bucket+path(photo),'POST',await shrink(file));
+        const item={id:uuid(),kind:'note',text:'',date:iso(new Date()),made:Date.now(),photo};
+        await saveItem(item);
+        notes.push(item);saved++;
+      }catch{continue}
+    }
+    $('uploadPhotos').disabled=$('takePhoto').disabled=$('logout').disabled=false;
+    photoStatus(saved===files.length?'Saved to private cloud ✓':saved+' of '+files.length+' saved. Check your connection and file format.');
+    if(!$('photosPage').hidden)drawGallery();
+  };
+}

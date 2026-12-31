@@ -51,6 +51,26 @@ article button{font-size:.8rem;padding:.2rem .6rem}
 #picked{max-width:100%}
 #photorow button, #chat{font-size:.9rem}
 button:disabled{opacity:.6}
+#pageSwitch,#uploadPhotos,.column form button{background:var(--acc);color:var(--on);border:0}
+.columns,#gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+.column,figure{margin:0;padding:.55rem;background:var(--paper);border-radius:10px;min-width:0}
+.column h3{font-size:1rem;margin:0 0 .5rem}
+.column form{display:grid;grid-template-rows:auto 44px auto;gap:.4rem;align-items:center}
+.column input,.column form button{width:100%;min-width:0;padding:.45rem .3rem}
+.column input[type=date]{font:14px system-ui;height:42px}
+.column small{line-height:1.25}
+.column ol{margin:.5rem 0 0;padding-left:1.6rem}
+.column li,.entry{overflow-wrap:anywhere;padding:.45rem 0;border-top:1px solid var(--line)}
+.column time{display:block;color:var(--acc);margin-top:.8rem;font-size:.85rem}
+.actions{display:flex;gap:.25rem;flex-wrap:wrap;margin-top:.3rem}
+.actions button,figure button{font-size:.85rem;padding:.35rem}
+figure button.preview{padding:0;width:100%;aspect-ratio:1;display:block;overflow:hidden}
+.preview img{width:100%;height:100%;object-fit:cover;display:block}
+figcaption{font-size:.85rem;overflow-wrap:anywhere;margin:.35rem 0}
+#viewer{max-width:95vw;background:var(--paper);border:none;border-radius:10px;padding:.6rem}
+#viewer::backdrop{background:#000b}
+#fullPhoto{display:block;max-width:88vw;max-height:75vh;margin-top:.5rem}
+@media(max-width:380px){.column{padding:.35rem}.columns{gap:.35rem}.column h3{font-size:.93rem}.column input[type=date]{font-size:13px}}
 </style>
 </head>
 <body>
@@ -78,11 +98,34 @@ button:disabled{opacity:.6}
 <div id="message" role="status"></div>
 </form>
 <section id="diary" hidden>
-<div class="row"><span class="mut" id="account"></span><button id="logout">Sign out</button></div>
+<div class="row"><span class="mut" id="account"></span><button id="pageSwitch">Photos</button><button id="logout">Sign out</button></div>
+<section id="homePage">
 <button id="import" hidden>Copy old browser notes and tasks to this account</button>
 <h2>To-do</h2>
 <form id="tform" class="row"><input id="task" placeholder="Add a to-do" aria-label="New to-do" style="flex:1;min-width:0"><button>Add</button></form>
 <div id="todos"></div>
+<h2>Lists</h2>
+<div class="columns">
+<section class="column">
+<h3>With date</h3>
+<form id="datedForm">
+<input id="datedText" aria-label="Dated item" placeholder="New item" required>
+<input id="itemDate" aria-label="Item date" type="date" min="0001-01-01" max="9999-12-31">
+<button>Add</button>
+</form>
+<div id="datedItems"></div>
+</section>
+<section class="column">
+<h3>Without date</h3>
+<form id="plainForm">
+<input id="plainText" aria-label="Undated item" placeholder="New item" required>
+<small class="mut">Numbered in order</small>
+<button>Add</button>
+</form>
+<ol id="plainItems"></ol>
+</section>
+</div>
+<div id="listStatus" class="mut" role="status"></div>
 <h2>Notes</h2>
 <textarea id="text" placeholder="Write a note or paste a chat…" aria-label="Your note"></textarea>
 <div class="row">
@@ -96,6 +139,19 @@ button:disabled{opacity:.6}
 <div class="row"><input id="find" type="search" placeholder="Search notes" aria-label="Search notes"></div>
 <div class="row"><button id="view">Show as list</button></div>
 <div id="list"></div>
+</section>
+<section id="photosPage" hidden>
+<h2>Photos</h2>
+<p class="mut">Photos you upload here and pictures from your notes. Tap a photo to enlarge it.</p>
+<div class="row"><button id="uploadPhotos">Add photos</button><button id="takePhoto">Camera</button></div>
+<input type="file" id="galleryFiles" accept="image/*" multiple hidden>
+<input type="file" id="galleryCamera" accept="image/*" capture="environment" hidden>
+<div class="mut">Saved as compressed copies up to 1600 px.</div>
+<p role="status" id="photoStatus"></p>
+<div id="gallery"></div>
+<dialog id="viewer"><button id="closePhoto">Close</button><img id="fullPhoto" alt="Selected photo"></dialog>
+</section>
+
 </section>
 </main>
 <script src="./diary.js" defer></script>
