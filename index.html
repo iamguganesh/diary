@@ -12,7 +12,14 @@
 <title>My Diary</title>
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://jbyzyqpyvclloeqbzzkv.supabase.co; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<script src="./install.js"></script>
 <style>
+#installBox{max-width:24rem;margin:0 auto}
+#install{width:100%;background:var(--paper);color:var(--acc);font-weight:600;min-height:48px}
+#installHelp{background:var(--paper);border-radius:10px;padding:1rem;margin-top:.5rem}
+#installHelp p{margin:0 0 .6rem}
+#installHelp input{width:100%;font:14px system-ui;margin-bottom:.5rem}
+#installBox + #login{margin-top:1rem}
 :root{color-scheme:light;--bg:#e9eef3;--paper:#fff;--ink:#17263d;--mut:#5b6b82;--line:#c8d3df;--acc:#2447b5;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#101723;--paper:#1a2333;--ink:#e6ecf5;--mut:#9aa9c0;--line:#313e55;--acc:#93aeff;--on:#101723}}
 :root[data-theme="dark"]{color-scheme:dark;--bg:#101723;--paper:#1a2333;--ink:#e6ecf5;--mut:#9aa9c0;--line:#313e55;--acc:#93aeff;--on:#101723}
@@ -49,10 +56,16 @@ button:disabled{opacity:.6}
 <body>
 <main>
 <h1>My Diary</h1>
-<details>
-<summary><b>Add to Home screen</b></summary>
-<p class="mut">First open this page’s link in your phone’s browser.<br>Android (Chrome): tap ⋮, then “Add to Home screen”.<br>iPhone (Safari): tap Share, then “Add to Home Screen”.</p>
-</details>
+<section id="installBox" hidden>
+<button type="button" id="install" aria-controls="installHelp" aria-expanded="false">Add to Home screen</button>
+<div id="installHelp" hidden>
+<p id="installSteps"></p>
+<p class="mut" id="installTip"></p>
+<input id="installUrl" aria-label="Diary link" readonly>
+<button type="button" id="copyLink">Copy link</button>
+</div>
+<div id="installStatus" class="mut" role="status"></div>
+</section>
 <form id="login">
 <img src="./icon-192.png" width="48" height="48" alt="">
 <h2>Open your diary</h2>
