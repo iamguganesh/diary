@@ -158,8 +158,8 @@ async function putTodo(t,del){
   try{
     if(del)await remove(t.id);else await saveItem({...t,kind:'todo'});
     todos=todos.filter(o=>o.id!==t.id);if(!del)todos.push(t);
-    drawTodos();return true;
-  }catch{drawTodos();statusText('Task change was not saved. Try again.');return false}
+    drawTodos();$('taskStatus').textContent='';return true;
+  }catch{drawTodos();$('taskStatus').textContent='Task change was not saved. Try again.';return false}
 }
 $('tform').onsubmit=async e=>{
   e.preventDefault();const text=$('task').value.trim();if(!text)return;
@@ -272,7 +272,7 @@ $('login').onsubmit=async e=>{
     }
     session=await request('/auth/v1/token?grant_type=password','POST',credentials,false);
     await loadItems();refresh();
-    $('account').textContent=session.user.email;
+    $('logout').title='Sign out of '+session.user.email;
     $('import').hidden=!legacy().length;
     $('login').reset();$('login').hidden=true;$('diary').hidden=false;showPage();
     $('save').disabled=false;statusText('Private cloud • Wait for “Saved” before closing.');
@@ -421,24 +421,46 @@ $('viewer').onclose=()=>{
   URL.revokeObjectURL($('fullPhoto').src);
   $('fullPhoto').removeAttribute('src');
 };
+const menuButtons=[...$('homePage').querySelectorAll('button[data-page]')];
+let currentPage='home';
 function showPage(){
   if(!session||$('diary').hidden)return;
-  const photos=location.hash==='#photos';
-  $('photosPage').hidden=!photos;$('homePage').hidden=photos;
-  $('pageSwitch').textContent=photos?'← Diary':'Photos';
-  if(photos)drawGallery();
-  else{
+  const target=menuButtons.find(button=>button.dataset.page===location.hash.slice(1));
+  const page=target?.dataset.page||'home';
+  const previous=currentPage;
+  currentPage=page;
+  $('homePage').hidden=!!target;
+  $('pageSwitch').hidden=!target;
+  for(const button of menuButtons){
+    $(button.dataset.page+'Page').hidden=button!==target;
+  }
+  document.title=target?target.textContent+' · My Diary':'My Diary';
+  if(page==='photos')drawGallery();
+  else if(previous==='photos'){
     $('viewer').close();
     previews.disconnect();$('gallery').replaceChildren();
   }
+  if(previous==='notes'&&page!=='notes'){
+    flush().then(saved=>{
+      if(!saved&&currentPage!=='notes')alert('Your note is still open in Notes. Return there to retry saving.');
+    });
+  }
+  const focus=target?$('pageSwitch'):menuButtons.find(b=>b.dataset.page===previous);
+  focus?.focus({preventScroll:true});
   scrollTo(0,0);
 }
-$('pageSwitch').onclick=async()=>{
-  if(location.hash==='#photos'){
-    history.replaceState(null,'',location.pathname);showPage();
-  }else if(await flush()&&!cur.dirty){
-    location.hash='photos';
-  }else alert('Please finish saving your note first.');
+for(const button of menuButtons){
+  button.onclick=()=>{
+    history.pushState({fromDiaryMenu:true},'', '#'+button.dataset.page);
+    showPage();
+  };
+}
+$('pageSwitch').onclick=()=>{
+  if(history.state?.fromDiaryMenu)history.back();
+  else{
+    history.replaceState(null,'',location.pathname);
+    showPage();
+  }
 };
 window.addEventListener('hashchange',showPage);
 for(const [id,button] of [['galleryFiles','uploadPhotos'],['galleryCamera','takePhoto']]){

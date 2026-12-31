@@ -34,7 +34,24 @@ await p.fill('#email','sample@example.org');await p.fill('#password','example-te
 await p.waitForFunction(()=>document.querySelector('#message').textContent.includes('Check your email'));
 assert.equal(await p.isVisible('#diary'),false);
 await login();
+const openPage=async name=>{
+ await p.click('[data-page="'+name+'"]');
+ await p.waitForSelector('#'+name+'Page');
+ assert.equal(await p.locator('#diary > section:visible').count(),1);
+ assert.equal(await p.isVisible('#homePage'),false);
+};
+const home=async()=>{
+ await p.click('#pageSwitch');
+ await p.waitForSelector('#homePage');
+ assert.equal(await p.locator('#diary > section:visible').count(),0);
+};
+assert.deepEqual(await p.locator('#homePage button').allTextContents(),['To-do','Notes','Lists','Photos']);
+assert.equal(await p.locator('#diary > section:visible').count(),0);
+if(process.env.CAPTURE)await p.screenshot({path:'/tmp/diary-menu.png'});
+await openPage('todo');
 await p.fill('#task','task');await p.press('#task','Enter');await p.waitForSelector('#todos label');
+await p.goBack();await p.waitForSelector('#homePage');
+await openPage('notes');
 await p.setInputFiles('#chatfile',{name:'chat.txt',mimeType:'text/plain',buffer:Buffer.from('A: Hello\nB: Bye')});
 await p.waitForFunction(()=>document.querySelector('#text').value.includes('Hello'));
 await p.setInputFiles('#photo','icon-192.png');await p.click('#save');
@@ -50,6 +67,7 @@ await p.reload();await login();assert.equal(rows.size,1);
 await p.click('#import');await p.waitForSelector('article');
 assert.equal(await p.innerText('article p'),'browser note');
 assert.equal(rows.size,2);
+await home();await openPage('lists');
 await p.fill('#datedText','Appointment');
 await p.fill('#itemDate','2028-05-17');
 await p.click('#datedForm button');
@@ -64,7 +82,7 @@ for(const text of ['First','Second']){
  await p.waitForSelector('#plainItems span:text("'+text+'")');
 }
 assert.equal([...rows.values()].filter(x=>x.kind==='list'&&x.date===null).length,2);
-await p.click('#pageSwitch');await p.waitForSelector('#photosPage');
+await home();await openPage('photos');
 assert.equal(await p.isVisible('#homePage'),false);
 await p.setInputFiles('#galleryFiles','icon-192.png');
 await p.waitForSelector('#gallery img');
@@ -72,8 +90,7 @@ await p.click('.preview');await p.waitForSelector('#viewer[open] img');
 await p.click('#closePhoto');
 await p.reload();await login();
 await p.waitForSelector('#gallery img');
-await p.click('#pageSwitch');
-await p.waitForSelector('#homePage');
+await home();await openPage('lists');
 assert.equal(await p.locator('article').count(),1);
 assert.deepEqual(await p.locator('#plainItems span').allTextContents(),['First','Second']);
 assert.equal(await p.locator('#datedItems time').count(),2);
@@ -88,8 +105,14 @@ for(const width of [320,375,412]){
  await p.setViewportSize({width,height:820});
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 }
-await p.click('#pageSwitch');
+await home();await openPage('photos');
 await p.getByText('Delete photo',{exact:true}).click();
 await p.waitForSelector('#gallery figure',{state:'detached'});
+await home();await openPage('notes');
+await p.fill('#text','Draft via back');
+await p.goBack();await p.waitForSelector('#homePage');
+await openPage('notes');
+assert.equal(await p.inputValue('#text'),'Draft via back');
+await p.waitForSelector('article p:text("Draft via back")');
 assert.deepEqual(errors,[]);console.log('PASS');
 }finally{await b.close()}})()
