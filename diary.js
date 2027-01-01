@@ -50,29 +50,48 @@ function drawTodos(){
     const x=el('button','✕',r);x.setAttribute('aria-label','Delete to-do');x.onclick=()=>putTodo(t,true);
   }
 }
+function dateRange(start,end,format=nice){
+  return end ? shortDate(start)+' to '+shortDate(end) : format(start);
+}
+function bindRange(from,to){
+  const sync=()=>{to.min=from.value||iso(new Date())};
+  from.addEventListener('input',sync);
+  to.addEventListener('focus',sync);
+  sync();
+  return sync;
+}
+const syncNote=bindRange($('date'),$('dateEnd'));
+const syncChat=bindRange($('chatDate'),$('chatDateEnd'));
+const syncPhoto=bindRange($('photoDate'),$('photoDateEnd'));
+const syncUpload=bindRange($('uploadDate'),$('uploadDateEnd'));
 function refresh(){
   const found=findDate($('text').value);
   if(!manual)$('date').value=iso(found||new Date());
-  $('hint').textContent='Will save under '+($('date').value?nice($('date').value):'today');
+  syncNote();
+  $('hint').textContent=$('dateEnd').validity.valid
+    ? 'Will save under '+dateRange($('date').value||iso(new Date()),$('dateEnd').value)
+    : 'To must be on or after From.';
 }
-function reset(){$('text').value='';$('picked').textContent='';cur={};manual=false;refresh()}
+function reset(){$('dateEnd').value='';$('text').value='';$('picked').textContent='';cur={};manual=false;refresh()}
 function el(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.appendChild(e);return e}
 function render(){
   const q=$('find').value.toLowerCase(),list=$('list');list.textContent='';
-  const shown=notes.filter(n=>n.text||!n.photo).filter(n=>(n.text+' '+nice(n.date)).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date)||b.made-a.made);
+  const shown=notes.filter(n=>n.text||!n.photo).filter(n=>(n.text+' '+nice(n.date)+' '+dateRange(n.date,n.end_date)).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date)||b.made-a.made);
   if(!shown.length)el('p',q?'No notes match.':'No notes yet. Write your first one above.',list).className='mut';
   let day='',year='';
   if(asList){
     for(const n of shown){
       const y=n.date.slice(0,4);
       if(y!==year){year=y;el('h2',y,list)}
-      if(n.date!==day){day=n.date;el('b',n.date.slice(8)+'/'+n.date.slice(5,7),list).style.cssText='display:block;margin-top:.6rem'}
+      const label=dateRange(n.date,n.end_date,shortDate);
+      if(label!==day){day=label;el('b',label,list).style.cssText='display:block;margin-top:.6rem'}
       el('div',(n.text.split('\n')[0]||'Photo')+(n.photo?' 📷':''),list).style.overflowWrap='anywhere';
     }
     return;
   }
   for(const n of shown){
-    if(n.date!==day){day=n.date;el('h2',nice(day),list)}
+    const label=dateRange(n.date,n.end_date);
+    if(label!==day){day=label;el('h2',label,list)}
     const a=el('article','',list);el('p',n.text,a);
     if(n.photo)showPhoto(n,a);
     const r=el('div','',a);r.className='row';
@@ -81,7 +100,7 @@ function render(){
       const saved=notes.find(x=>x.id===n.id);
       if(!saved)return;
       cur={id:n.id,made:saved.made,photo:saved.photo};
-      manual=true;$('text').value=saved.text;$('date').value=saved.date;refresh();$('text').focus();scrollTo(0,0);
+      manual=true;$('text').value=saved.text;$('date').value=saved.date;$('dateEnd').value=saved.end_date||'';refresh();$('text').focus();scrollTo(0,0);
     };
     const move=el('button','Move to Chats',r);
     move.onclick=async()=>{
@@ -189,7 +208,7 @@ $('tform').onsubmit=async e=>{
   if(await putTodo({id:uuid(),text,done:false,made:Date.now()}))$('task').value='';
   $('task').disabled=false;
 };
-async function write(c,text,date,file){
+async function write(c,text,date,file,endDate){
   c.id??=uuid();c.made??=Date.now();
   const old=c.photo;
   try{
@@ -199,7 +218,7 @@ async function write(c,text,date,file){
       await request(bucket+path(photo),'POST',await shrink(file));
       c.uploaded=file;c.pending=photo;
     }
-    const item={...notes.find(n=>n.id===c.id),id:c.id,kind:'note',text,date,made:c.made,photo:c.pending||old||null};
+    const item={...notes.find(n=>n.id===c.id),id:c.id,kind:'note',text,date,end_date:endDate,made:c.made,photo:c.pending||old||null};
     await saveItem(item);
     c.photo=item.photo;c.pending=null;
     if(file===c.file)c.file=null;
@@ -215,12 +234,19 @@ function flush(){
   const c=cur,text=$('text').value.trim(),file=c.file,date=$('date').value||iso(new Date());
   if(!c.dirty)return queue;
   if(!text&&!file&&!c.photo){c.dirty=false;return queue;}
+  const endDate=$('dateEnd').value||null;
+  syncNote();
+  if(!$('date').validity.valid||!$('dateEnd').validity.valid){
+    statusText('Not saved. Check the dates. To must be on or after From.');
+    return Promise.resolve(false);
+  }
   c.dirty=false;
-  return queue=queue.then(()=>write(c,text,date,file));
+  return queue=queue.then(()=>write(c,text,date,file,endDate));
 }
 function changed(){cur.dirty=true;clearTimeout(timer);timer=setTimeout(flush,1200)}
 $('save').onclick=async()=>{const c=cur;if(await flush()&&cur===c&&!c.dirty)reset()};
 $('text').oninput=()=>{refresh();changed()};
+$('dateEnd').oninput=()=>{refresh();changed()};
 $('date').oninput=()=>{manual=true;refresh();changed()};
 $('find').oninput=render;
 $('view').onclick=()=>{asList=!asList;$('view').textContent=asList?'Show full notes':'Show as list';render()};
@@ -357,19 +383,19 @@ function drawLists(active){
       pencil.innerHTML='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 21l5-1L21 7l-4-4L4 16Z M14 6l4 4"/></svg>';
     }
     pencil.onclick=()=>drawLists(editing?null:group.id);
-    const rows=(grouped.get(group.id)||[]).sort((a,b)=>a.made-b.made||a.id.localeCompare(b.id));
+    const rows=(grouped.get(group.id)||[]).sort((a,b)=>itemDate(b).localeCompare(itemDate(a))||a.made-b.made||a.id.localeCompare(b.id));
     const ol=el('ol','',card);
     if(!rows.length&&!editing)el('div','Tap the pencil to add your first item.',card).className='mut';
     let current=null;
     for(const item of rows){
       const li=el('li','',ol);
       const date=itemDate(item);
-      el('time',shortDate(date),li).dateTime=date;
+      el('time',dateRange(date,item.end_date,shortDate),li).dateTime=date;
       el('span',' - '+item.text,li);
       if(!editing)continue;
       const actions=el('div','',li);actions.className='actions';
       el('button','Edit',actions).onclick=()=>{
-        current=item;text.value=item.text;when.value=date;save.textContent='Save';text.focus();
+        current=item;text.value=item.text;when.value=date;until.value=item.end_date||'';syncList();save.textContent='Save';text.focus();
       };
       const del=el('button','Delete',actions);
       del.onclick=async()=>{
@@ -386,26 +412,31 @@ function drawLists(active){
     const form=el('form','',card);
     const text=el('input','',form);text.placeholder='Add an item';text.required=true;
     text.setAttribute('aria-label','List item');text.autocomplete='off';
-    const when=el('input','',form);when.type='date';when.min='0001-01-01';when.max='9999-12-31';
-    when.setAttribute('aria-label','Item date');
+    const dates=el('div','',form);dates.className='dates';
+    const when=el('input','',el('label','From',dates));when.type='date';when.min='0001-01-01';when.max='9999-12-31';
+    when.id='itemFrom';
+    const until=el('input','',el('label','To (optional)',dates));
+    until.type='date';until.id='itemTo';until.max='9999-12-31';
+    const syncList=bindRange(when,until);
     const controls=el('div','',form);controls.className='row';
     const save=el('button','Add',controls);save.className='primary';
     const rename=el('button','Rename list',controls);rename.type='button';rename.onclick=()=>nameList(group);
     const notice=el('div','',form);notice.className='mut';notice.setAttribute('role','status');
     let manualDate=false;
     function resetRow(){
-      current=null;text.value='';save.textContent='Add';manualDate=false;when.value=iso(new Date());
+      current=null;text.value='';save.textContent='Add';manualDate=false;when.value=iso(new Date());until.value='';syncList();
     }
     resetRow();
     when.oninput=()=>{manualDate=true};
     text.oninput=()=>{
       if(!manualDate&&!current)when.value=iso(findDate(text.value)||new Date());
+      syncList();
     };
     form.onsubmit=async e=>{
       e.preventDefault();
       if(!text.value.trim()||save.disabled)return;
       const item={id:current?.id||uuid(),kind:'list',list_id:group.id,
-        made:current?.made??Date.now(),date:when.value||iso(new Date()),text:text.value.trim()};
+        made:current?.made??Date.now(),date:when.value||iso(new Date()),end_date:until.value||null,text:text.value.trim()};
       for(const control of card.querySelectorAll('button,input'))control.disabled=true;
       notice.textContent='Saving…';
       try{
@@ -422,12 +453,14 @@ function drawLists(active){
 }
 
 const photoDay=n=>n.photo_date||n.date;
+const photoEnd=n=>n.photo_date?n.photo_end_date:n.end_date;
+const photoRange=n=>dateRange(photoDay(n),photoEnd(n));
 let selectedPhoto;
 function editPhoto(n){
   selectedPhoto=n;
   $('photoTitle').value=n.photo_title||'';
   $('photoSubtitle').value=n.photo_subtitle||'';
-  $('photoDate').value=photoDay(n);
+  $('photoDate').value=photoDay(n);$('photoDateEnd').value=photoEnd(n)||'';syncPhoto();
   $('photoError').textContent='';
   $('photoDialog').showModal();
 }
@@ -436,7 +469,7 @@ $('photoForm').onsubmit=async e=>{
   e.preventDefault();
   const n=selectedPhoto;
   const fields={photo_title:$('photoTitle').value.trim()||null,
-    photo_subtitle:$('photoSubtitle').value.trim()||null,photo_date:$('photoDate').value};
+    photo_subtitle:$('photoSubtitle').value.trim()||null,photo_date:$('photoDate').value,photo_end_date:$('photoDateEnd').value||null};
   $('savePhoto').disabled=true;
   try{
     const [updated]=await request(table+'?kind=eq.note&id=eq.'+encodeURIComponent(n.id)+'&photo=eq.'+encodeURIComponent(n.photo),'PATCH',fields);
@@ -467,7 +500,7 @@ function drawGallery(){
       try{
         const blob=await request('/storage/v1/object/authenticated/diary-photos/'+path(n.photo));
         if(!button.isConnected)return;
-        const img=new Image();img.alt=n.photo_title||'Photo from '+nice(photoDay(n));
+        const img=new Image();img.alt=n.photo_title||'Photo from '+photoRange(n);
         const url=URL.createObjectURL(blob);img.src=url;
         try{await img.decode()}finally{URL.revokeObjectURL(url)}
         button.replaceChildren(img);
@@ -482,7 +515,7 @@ function drawGallery(){
     const caption=el('figcaption','',card);
     if(n.photo_title)el('strong',n.photo_title,caption);
     if(n.photo_subtitle)el('span',n.photo_subtitle,caption);
-    el('time',nice(photoDay(n)),caption).dateTime=photoDay(n);
+    el('time',photoRange(n),caption).dateTime=photoDay(n);
     el('button','Edit details',card).onclick=()=>editPhoto(n);
     if(n.text){
       el('small','Attached to note',card).className='mut';
@@ -556,9 +589,14 @@ for(const [id,button] of [['galleryFiles','uploadPhotos'],['galleryCamera','take
   $(id).onchange=async()=>{
     const files=Array.from($(id).files);$(id).value='';
     if(!files.length)return;
-    if(!$('uploadDate').reportValidity())return;
+    syncUpload();
+    if(!$('uploadDate').validity.valid||!$('uploadDateEnd').validity.valid){
+      $('uploadDetails').open=true;
+      photoStatus('Check the dates. To must be on or after From.');
+      return;
+    }
     const details={photo_title:$('uploadTitle').value.trim()||null,
-      photo_subtitle:$('uploadSubtitle').value.trim()||null,photo_date:$('uploadDate').value||iso(new Date())};
+      photo_subtitle:$('uploadSubtitle').value.trim()||null,photo_date:$('uploadDate').value||iso(new Date()),photo_end_date:$('uploadDateEnd').value||null};
     const inputs=document.querySelectorAll('#uploadDetails input');
     for(const field of inputs)field.disabled=true;
     $('uploadPhotos').disabled=$('takePhoto').disabled=$('logout').disabled=true;
@@ -575,7 +613,7 @@ for(const [id,button] of [['galleryFiles','uploadPhotos'],['galleryCamera','take
     }
     $('uploadPhotos').disabled=$('takePhoto').disabled=$('logout').disabled=false;
     for(const field of inputs){field.disabled=false;if(saved===files.length)field.value=''}
-    if(saved===files.length)$('uploadDetails').open=false;
+    if(saved===files.length){syncUpload();$('uploadDetails').open=false}
     photoStatus(saved===files.length?'Saved to private cloud ✓':saved+' of '+files.length+' saved. Check your connection and file format.');
     if(!$('photosPage').hidden)drawGallery();
   };
@@ -589,7 +627,7 @@ function resetChat(entry){
   chatDraft=entry?{id:entry.id,made:entry.made,photo:entry.photo}:{};
   $('chatTitle').value=entry?.chat_title||'';
   $('chatText').value=entry?.text||'';
-  $('chatDate').value=entry?.date||iso(new Date());
+  $('chatDate').value=entry?.date||iso(new Date());$('chatDateEnd').value=entry?.end_date||'';syncChat();
   $('chatPicked').textContent=entry?.photo?'Screenshot attached':'';
   $('cancelChat').hidden=!entry;
   $('saveChat').textContent=entry?'Save changes':'Save chat';
@@ -630,7 +668,7 @@ $('chatForm').onsubmit=async e=>{
   if(new Blob([text]).size>4000000)return chatStatus('Split this conversation into smaller chats under 4 MB.');
   draft.id??=uuid();
   draft.made??=Date.now();
-  const item={id:draft.id,made:draft.made,kind:'chat',text,date:$('chatDate').value,
+  const item={id:draft.id,made:draft.made,kind:'chat',text,date:$('chatDate').value,end_date:$('chatDateEnd').value||null,
     chat_title:$('chatTitle').value.trim(),photo:draft.photo||null};
   $('chatFields').disabled=true;chatStatus('Saving…');
   try{
@@ -653,14 +691,14 @@ $('chatSearch').oninput=drawChats;
 function drawChats(){
   const list=$('chatList'),query=$('chatSearch').value.trim().toLowerCase();
   list.replaceChildren();
-  const matches=chats.filter(c=>[c.chat_title,c.text,nice(c.date)].some(s=>s?.toLowerCase().includes(query)))
+  const matches=chats.filter(c=>[c.chat_title,c.text,nice(c.date),dateRange(c.date,c.end_date)].some(s=>s?.toLowerCase().includes(query)))
     .sort((a,b)=>b.date.localeCompare(a.date)||b.made-a.made);
   if(!matches.length)el('p',query?'No matching chats.':'Your saved chats will appear here.',list).className='mut';
   for(const c of matches){
     const box=el('details','',list);
     const title=c.chat_title||c.text.trim().split('\n',1)[0].slice(0,75)||'Screenshot';
     const heading=el('summary',title,box);
-    el('time',nice(c.date),heading).className='mut';
+    el('time',dateRange(c.date,c.end_date),heading).className='mut';
     box.ontoggle=()=>{
       if(!box.open||box.childElementCount>1)return;
       if(c.text)el('p',c.text,box);

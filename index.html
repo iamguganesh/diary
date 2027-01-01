@@ -10,10 +10,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>My Diary</title>
-<meta name="diary-release" content="1">
+<meta name="diary-release" content="2">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://jbyzyqpyvclloeqbzzkv.supabase.co; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<script src="./install.js?v=1"></script>
+<script src="./install.js?v=2"></script>
 <style>
 #installBox{max-width:24rem;margin:0 auto}
 #install{width:100%;background:var(--paper);color:var(--acc);font-weight:600;min-height:48px}
@@ -109,6 +109,10 @@ figcaption{font-size:.85rem;overflow-wrap:anywhere;margin:.35rem 0}
 #updates.ready{background:var(--paper);border:1px solid var(--line);padding:.85rem;border-radius:14px}
 #updates.ready #checkUpdate{background:var(--acc);color:var(--on);text-decoration:none;margin-top:.5rem}
 body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
+.dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.7rem),1fr));width:100%;gap:.55rem;margin:.35rem 0}
+.dates label{min-width:0;color:var(--mut);font-size:.88rem}
+.dates input[type=date]{display:block;width:100%;min-width:0;margin:.25rem 0;padding:.5rem .35rem;min-height:44px;font:14px system-ui}
+.dates input:invalid{border-color:#d05c47}
 </style>
 </head>
 <body>
@@ -170,7 +174,10 @@ body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
 
 <textarea id="text" placeholder="Write a note…" aria-label="Your note"></textarea>
 <div class="row">
-<label class="mut" for="date">Date</label><input type="date" id="date">
+<div class="dates">
+<label>From<input id="date" type="date" min="0001-01-01" max="9999-12-31"></label>
+<label>To (optional)<input id="dateEnd" type="date" max="9999-12-31"></label>
+</div>
 <button id="save" disabled>Done</button>
 </div>
 <div class="row" id="photorow"><button id="bcam">Camera</button><button id="bgal">Gallery</button><input type="file" id="cam" accept="image/*" capture="environment" hidden><input type="file" id="photo" accept="image/*" hidden><span class="mut" id="picked" style="overflow-wrap:anywhere"></span></div>
@@ -195,8 +202,10 @@ body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
 </div>
 <div id="chatPicked" class="mut"></div>
 <div class="row">
-<label for="chatDate" class="mut">Date</label>
-<input id="chatDate" type="date" min="0001-01-01" max="9999-12-31" required>
+<div class="dates">
+<label>From<input id="chatDate" type="date" min="0001-01-01" max="9999-12-31" required></label>
+<label>To (optional)<input id="chatDateEnd" type="date" max="9999-12-31"></label>
+</div>
 <button type="submit" id="saveChat">Save chat</button>
 <button type="button" id="cancelChat" hidden>Cancel edit</button>
 </div>
@@ -215,8 +224,11 @@ body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
 <div class="photoFields">
 <label>Title (optional)<input id="uploadTitle" maxlength="160"></label>
 <label>Subtitle (optional)<input id="uploadSubtitle" maxlength="500"></label>
-<label>Date<input id="uploadDate" type="date" min="0001-01-01" max="9999-12-31"></label>
-<small class="mut">Applies to your next upload. Leave the date blank to use today.</small>
+<div class="dates">
+<label>From<input id="uploadDate" type="date" min="0001-01-01" max="9999-12-31"></label>
+<label>To (optional)<input id="uploadDateEnd" type="date" max="9999-12-31"></label>
+</div>
+<small class="mut">Applies to your next upload. Leave From blank to use today.</small>
 </div>
 </details>
 <dialog id="photoDialog" class="editor">
@@ -224,7 +236,10 @@ body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
 <h3>Edit photo details</h3>
 <label>Title (optional)<input id="photoTitle" maxlength="160"></label>
 <label>Subtitle (optional)<input id="photoSubtitle" maxlength="500"></label>
-<label>Date<input id="photoDate" type="date" required min="0001-01-01" max="9999-12-31"></label>
+<div class="dates">
+<label>From<input id="photoDate" type="date" min="0001-01-01" max="9999-12-31" required></label>
+<label>To (optional)<input id="photoDateEnd" type="date" max="9999-12-31"></label>
+</div>
 <div class="row"><button type="button" id="cancelPhoto">Cancel</button><button id="savePhoto" class="primary">Save</button></div>
 <p id="photoError" role="status"></p>
 </form>
@@ -244,7 +259,7 @@ body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
 <button type="button" id="checkUpdate">Check for updates</button>
 </footer>
 </main>
-<script src="./diary.js?v=1" defer></script>
-<script src="./updates.js?v=1" defer></script>
+<script src="./diary.js?v=2" defer></script>
+<script src="./updates.js?v=2" defer></script>
 </body>
 </html>
