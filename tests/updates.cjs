@@ -21,15 +21,15 @@ const server=http.createServer((req,res)=>{
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   const endpoint=fs.readFileSync('diary.js','utf8').match(/const BASE='([^']+)'/)[1];
   await p.route(endpoint+'/**',r=>r.fulfill({json:r.request().url().includes('/token')?
-    {user:{id:'demo',email:'demo@example.org'},access_token:'test',expires_at:Date.now()/1000+7200}:[]}));
+    {user:{id:'demo',email:'demo@example.org'},access_token:'test',refresh_token:'mock-refresh',expires_at:Date.now()/1000+7200}:r.request().url().includes("unlock_diary")?"test-grant":[]}));
   await p.goto(root);await p.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
   const check=()=>p.click('#checkUpdate');
   const message=text=>p.locator('#updateStatus').filter({hasText:text}).waitFor();
   await check();await message('up to date');
   await p.context().setOffline(true);await check();await message('Couldn’t check');
   release++;
-  await p.context().setOffline(false);await message('new version');
-  await p.fill('#email','demo@example.org');await p.fill('#password','testpassword');await p.click('#enter');
+  await p.context().setOffline(false);await message('update is ready');
+  await p.fill('#email','demo@example.org');await p.fill('#password','testpassword');await p.click('#enter');await p.waitForSelector('#planner');await p.evaluate(()=>promptUnlock());await p.fill('#passcode','demo');await p.click('#unlock');
   await p.click('[data-page=chats]');await p.fill('#chatText','draft');
   await p.click('#pageSwitch');await check();await message('draft in Chats');
   await p.click('[data-page=chats]');assert.equal(await p.inputValue('#chatText'),'draft');
@@ -43,7 +43,7 @@ const server=http.createServer((req,res)=>{
   await Promise.all([p.waitForNavigation(),check()]);
   await message('up to date');assert.equal(p.url(),root);
   assert.equal(await p.locator('meta[name=diary-release]').getAttribute('content'),String(release));
-  assert(await p.isVisible('#login'));
+  await p.waitForSelector('#planner');
   assert.deepEqual(errors,[]);console.log('Update tests passed');
  }finally{await b.close();server.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

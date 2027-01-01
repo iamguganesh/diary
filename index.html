@@ -9,11 +9,11 @@
 <meta name="theme-color" content="#2447b5">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>My Diary</title>
-<meta name="diary-release" content="2">
+<title>Planner</title>
+<meta name="diary-release" content="3">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://jbyzyqpyvclloeqbzzkv.supabase.co; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<script src="./install.js?v=2"></script>
+<script src="./install.js?v=3"></script>
 <style>
 #installBox{max-width:24rem;margin:0 auto}
 #install{width:100%;background:var(--paper);color:var(--acc);font-weight:600;min-height:48px}
@@ -49,7 +49,33 @@ article button{font-size:.8rem;padding:.2rem .6rem}
 #enter{background:var(--acc);color:var(--on)}
 body:has(#diary:not([hidden])) #installBox{display:none}
 #diary{position:relative;display:flow-root}
-#logout{position:absolute;right:0;top:-3.55rem;font-size:.9rem}
+#accountTools{position:absolute;right:0;top:-3.55rem;display:flex;gap:.35rem}
+#accountTools button{font-size:.86rem;padding:.5rem}
+#login .remember input{width:auto;margin:0 .25rem 0 0}
+.remember{display:block;margin:.25rem 0 .8rem;font-size:.9rem}
+#heading,#planner{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#planner input{user-select:text;-webkit-user-select:text}
+.calendar{background:var(--paper);padding:.8rem;border-radius:16px}
+.month,.tabs{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.month button{font:1.5rem system-ui;padding:.1rem .8rem}
+#days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;margin:.8rem 0;gap:.2rem;font:14px system-ui}
+#days span{color:var(--mut);padding:.4rem 0}
+#days button{border:0;position:relative;padding:0;height:40px;border-radius:12px}
+#days .today{outline:1px solid var(--acc)}
+#days .hasTasks:after{content:'';position:absolute;bottom:3px;left:calc(50% - 2px);height:4px;width:4px;background:currentColor;border-radius:50%}
+.calendar .row{justify-content:center;margin-bottom:0}
+.calendar .row button{font-size:.85rem}
+.tabs button{flex:1}
+.tabs button[aria-pressed=true],#days button[aria-pressed=true]{background:var(--acc);color:var(--on)}
+#gallery .groupRow{grid-column:1/-1;margin:.6rem 0 0;text-align:left;overflow-wrap:anywhere}
+#gallery h3.groupRow{font-size:1rem;color:var(--acc)}
+.album{display:flex;align-items:center;gap:.85rem;padding:.7rem;border-radius:12px}
+.album img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+.album strong,.album small{display:block}
+.album span{flex:1;min-width:0}
+#diary.sealed #homePage,#diary.sealed>section{display:none!important}
+body.masked main,body.masked dialog{visibility:hidden}
+@media(max-width:355px){#heading{font-size:1.25rem}#accountTools{top:-3rem}}
 #homePage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:1rem}
 #homePage button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.85rem;min-height:clamp(8rem,40vw,12rem);font-size:1.2rem;font-weight:600;border-radius:18px;box-shadow:0 3px 8px #17263d09}
 #homePage button:active{transform:scale(.98)}
@@ -108,7 +134,7 @@ figcaption{font-size:.85rem;overflow-wrap:anywhere;margin:.35rem 0}
 #checkUpdate{background:none;color:var(--acc);border:none;text-decoration:underline;text-underline-offset:.2em;font-size:.92rem;min-height:44px}
 #updates.ready{background:var(--paper);border:1px solid var(--line);padding:.85rem;border-radius:14px}
 #updates.ready #checkUpdate{background:var(--acc);color:var(--on);text-decoration:none;margin-top:.5rem}
-body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
+body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:none}
 .dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.7rem),1fr));width:100%;gap:.55rem;margin:.35rem 0}
 .dates label{min-width:0;color:var(--mut);font-size:.88rem}
 .dates input[type=date]{display:block;width:100%;min-width:0;margin:.25rem 0;padding:.5rem .35rem;min-height:44px;font:14px system-ui}
@@ -117,7 +143,7 @@ body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
 </head>
 <body>
 <main>
-<h1>My Diary</h1>
+<h1 id="heading" tabindex="0">Planner</h1>
 <section id="installBox" hidden>
 <button type="button" id="install" aria-controls="installHelp" aria-expanded="false">Add to Home screen</button>
 <div id="installHelp" hidden>
@@ -130,19 +156,32 @@ body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
 </section>
 <form id="login">
 <img src="./icon-192.png" width="48" height="48" alt="">
-<h2>Open your diary</h2>
-<p class="mut">Sign in to see your private notes, photos and saved chats.</p>
+<h2>Open your planner</h2>
+<p class="mut">Sign in to sync your tasks and calendar.</p>
 <label>Email<input type="email" id="email" autocomplete="username" required></label>
 <label>Password<input type="password" id="password" autocomplete="current-password" required></label>
+<label class="remember"><input id="remember" type="checkbox" checked> Stay signed in on this device</label>
 <button id="enter" type="submit">Sign in</button>
 <button id="signup" type="submit">Create account</button>
 <p class="mut">For signup, use your Supabase team email. Confirm the email, then return here to sign in.</p>
 <div id="message" role="status"></div>
 </form>
 <section id="diary" hidden>
-<button id="logout">Sign out</button>
+<div id="accountTools"><button id="lockNow" hidden>Lock</button><button id="logout">Sign out</button></div>
+<dialog class="editor" id="unlockDialog"><form id="unlockForm">
+<h3>Unlock</h3>
+<label>Password<input type="password" id="passcode" autocomplete="off" required maxlength="72"></label>
+<div class="row"><button type="button" id="cancelUnlock">Cancel</button><button class="primary" id="unlock">Unlock</button></div>
+<p role="status" id="unlockError"></p></form></dialog>
+<div id="planner" hidden>
+<section class="calendar">
+<div class="month"><button id="prevMonth" aria-label="Previous month">‹</button><strong id="month"></strong><button id="nextMonth" aria-label="Next month">›</button></div>
+<div id="days"></div>
+<div class="row"><button id="today">Today</button><button id="allTasks">All tasks</button></div>
+</section><div id="taskSlot"></div>
+</div>
 <button id="pageSwitch" hidden>← Home</button>
-<nav id="homePage" aria-label="Diary sections">
+<nav hidden id="homePage" aria-label="Diary sections">
 <button data-page="todo" style="--tile:#e0f5eb;--icon:#187050"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m7 12 3.5 3.5L17 9"/></svg>To-do</button>
 <button data-page="notes" style="--tile:#e5ecff;--icon:#2447b5"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-7"/><path d="m9 11 8.5-8.5a2.83 2.83 0 0 1 4 4L13 15l-5 1Z"/></svg>Notes</button>
 <button data-page="lists" style="--tile:#ffeed9;--icon:#9b5117"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg>Lists</button>
@@ -218,10 +257,13 @@ body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
 </section>
 <section id="photosPage" hidden>
 <h2>Photos</h2>
-<p class="mut">Photos you upload here and pictures from your notes. Tap a photo to enlarge it.</p>
+<div class="tabs"><button id="daily" aria-pressed="true">By day</button><button id="grouped" aria-pressed="false">Grouped</button></div>
+<p class="mut">Use a date range to group a trip, or give photos the same group name to keep their individual dates.</p>
+<datalist id="groupNames"></datalist>
 <details id="uploadDetails">
-<summary>Optional title, subtitle and date</summary>
+<summary>Group, title and dates (optional)</summary>
 <div class="photoFields">
+<label>Group name (optional)<input id="uploadGroup" list="groupNames" maxlength="100" placeholder="e.g. Goa trip"></label>
 <label>Title (optional)<input id="uploadTitle" maxlength="160"></label>
 <label>Subtitle (optional)<input id="uploadSubtitle" maxlength="500"></label>
 <div class="dates">
@@ -234,6 +276,7 @@ body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
 <dialog id="photoDialog" class="editor">
 <form id="photoForm">
 <h3>Edit photo details</h3>
+<label>Group name (optional)<input id="photoGroup" list="groupNames" maxlength="100" placeholder="e.g. Goa trip"></label>
 <label>Title (optional)<input id="photoTitle" maxlength="160"></label>
 <label>Subtitle (optional)<input id="photoSubtitle" maxlength="500"></label>
 <div class="dates">
@@ -259,7 +302,7 @@ body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
 <button type="button" id="checkUpdate">Check for updates</button>
 </footer>
 </main>
-<script src="./diary.js?v=2" defer></script>
-<script src="./updates.js?v=2" defer></script>
+<script src="./diary.js?v=3" defer></script>
+<script src="./updates.js?v=3" defer></script>
 </body>
 </html>

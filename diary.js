@@ -40,8 +40,10 @@ function findDate(s){
 const nice=s=>new Date(s+'T12:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 
 function drawTodos(){
+  calendar();
   const box=$('todos');box.textContent='';
   for(const t of [...todos].sort((a,b)=>a.done-b.done||a.made-b.made)){
+    if(selectedDay&&taskDay(t)!==selectedDay)continue;
     const r=el('div','',box);r.className='row';r.style.flexWrap='nowrap';
     const l=el('label','',r);l.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere';
     const c=el('input','',l);c.type='checkbox';c.checked=t.done;c.style.marginRight='.6rem';
@@ -147,12 +149,12 @@ async function request(endpoint,method='GET',body,auth=true){
 }
 async function sendRequest(endpoint,method,body,auth){
   if(auth && session.expires_at*1000<Date.now()+60000){
-    renewing??=request('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:session.refresh_token},false)
-      .then(s=>{if(s.user.id!==session.user.id)throw Error();session=s}).finally(()=>renewing=null);
+    renewing??=renewSession().finally(()=>renewing=null);
     await renewing;
   }
   const blob=body instanceof Blob;
   const headers={apikey:KEY};
+  if(auth&&unlockKey)headers['x-diary-unlock']=unlockKey;
   if(auth)headers.Authorization='Bearer '+session.access_token;
   if(body)headers['Content-Type']=blob?'image/jpeg':'application/json';
   if(endpoint===table&&method==='POST')headers.Prefer='resolution=merge-duplicates,return=minimal';
@@ -183,12 +185,18 @@ function showPhoto(n,a){
     }catch{b.textContent='Retry photo';b.disabled=false}
   };
 }
-async function loadItems(){
+async function readRows(filter=''){
   let all=[];
   for(let offset=0;;){
-    const rows=await request(table+'?order=id.asc&limit=200&offset='+offset);
+    const rows=await request(table+'?'+filter+'order=id.asc&limit=200&offset='+offset);
     all.push(...rows);offset+=rows.length;if(rows.length<200)break;
   }
+  return all;
+}
+async function loadItems(){
+  if(!unlockKey)throw Error('Locked');
+  const all=await readRows();
+  if(!unlockKey||closing)throw Error('Locked');
   notes=all.filter(n=>n.kind==='note');todos=all.filter(n=>n.kind==='todo');
   groups=all.filter(n=>n.kind==='list_group');
   items=all.filter(n=>n.kind==='list');
@@ -205,7 +213,7 @@ async function putTodo(t,del){
 $('tform').onsubmit=async e=>{
   e.preventDefault();const text=$('task').value.trim();if(!text)return;
   $('task').disabled=true;
-  if(await putTodo({id:uuid(),text,done:false,made:Date.now()}))$('task').value='';
+  if(await putTodo({id:uuid(),text,done:false,date:selectedDay||iso(new Date()),made:Date.now()}))$('task').value='';
   $('task').disabled=false;
 };
 async function write(c,text,date,file,endDate){
@@ -310,11 +318,9 @@ $('login').onsubmit=async e=>{
       return;
     }
     session=await request('/auth/v1/token?grant_type=password','POST',credentials,false);
-    await loadItems();refresh();
-    $('logout').title='Sign out of '+session.user.email;
-    $('import').hidden=!legacy().length;
-    $('login').reset();$('login').hidden=true;$('diary').hidden=false;showPage();
-    $('save').disabled=false;statusText('Private cloud • Wait for “Saved” before closing.');
+    remember=$('remember').checked;
+    if(remember)persist(session);else forget();
+    await startPlanner();
   }catch(e){
     message(e.message==='429'?'Too many attempts. Please wait and try again.':session?'Could not load your diary. Try again.':signup?'Could not create an account. Use your Supabase team email and a strong password.':'Check your connection, confirmed email and password.');
     session=null;
@@ -324,7 +330,7 @@ $('logout').onclick=async()=>{
   if($('chatFields').disabled)return;
   if(chatDirty&&!confirm('Sign out and discard unsaved chat changes?'))return;
   if(!await flush()&&!confirm('Unsaved changes will be lost. Sign out anyway?'))return;
-  $('diary').hidden=true;
+  forget();$('diary').hidden=true;
   try{await request('/auth/v1/logout?scope=local','POST')}catch{}
   location.reload();
 };
@@ -458,6 +464,7 @@ const photoRange=n=>dateRange(photoDay(n),photoEnd(n));
 let selectedPhoto;
 function editPhoto(n){
   selectedPhoto=n;
+  $('photoGroup').value=n.photo_group||'';
   $('photoTitle').value=n.photo_title||'';
   $('photoSubtitle').value=n.photo_subtitle||'';
   $('photoDate').value=photoDay(n);$('photoDateEnd').value=photoEnd(n)||'';syncPhoto();
@@ -468,7 +475,7 @@ $('cancelPhoto').onclick=()=>$('photoDialog').close();
 $('photoForm').onsubmit=async e=>{
   e.preventDefault();
   const n=selectedPhoto;
-  const fields={photo_title:$('photoTitle').value.trim()||null,
+  const fields={photo_group:$('photoGroup').value.trim()||null,photo_title:$('photoTitle').value.trim()||null,
     photo_subtitle:$('photoSubtitle').value.trim()||null,photo_date:$('photoDate').value,photo_end_date:$('photoDateEnd').value||null};
   $('savePhoto').disabled=true;
   try{
@@ -486,12 +493,73 @@ const previews=new IntersectionObserver(entries=>{
     entry.target.loadImage();
   }
 },{rootMargin:'160px'});
+let grouped=false,albumKey=null;
+function album(n){
+  const name=n.photo_group?.trim();
+  if(name)return 'name:'+name;
+  const end=photoEnd(n);
+  return end&&end!==photoDay(n)?'dates:'+photoDay(n)+'/'+end:null;
+}
+function photoMode(mode){
+  grouped=mode;albumKey=null;drawGallery();
+}
+$('daily').onclick=()=>photoMode(false);
+$('grouped').onclick=()=>photoMode(true);
 function drawGallery(){
   previews.disconnect();
   const gallery=$('gallery');gallery.replaceChildren();
+  $('daily').setAttribute('aria-pressed',String(!grouped));
+  $('grouped').setAttribute('aria-pressed',String(grouped));
   const photos=notes.filter(n=>n.photo).sort((a,b)=>photoDay(b).localeCompare(photoDay(a))||b.made-a.made);
-  if(!photos.length)el('p','No photos yet.',gallery);
+  $('groupNames').replaceChildren();
+  for(const name of new Set(photos.map(n=>n.photo_group).filter(Boolean)))
+    el('option','',$('groupNames')).value=name;
+  if(!photos.length)el('p','No photos yet.',gallery).className='groupRow';
+  const albums=new Map();
   for(const n of photos){
+    const key=album(n);
+    if(!key)continue;
+    if(!albums.has(key))albums.set(key,[]);
+    albums.get(key).push(n);
+  }
+  const heading=text=>{el('h3',text,gallery).className='groupRow'};
+  let shown=photos;
+  if(grouped&&albumKey&&!albums.has(albumKey))albumKey=null;
+  if(grouped&&albumKey){
+    const back=el('button','← All groups',gallery);back.className='groupRow';
+    back.onclick=()=>photoMode(true);
+    shown=albums.get(albumKey);
+    heading(shown[0].photo_group||photoRange(shown[0]));
+  }else if(grouped){
+    for(const [key,members] of albums){
+      const first=members[0];
+      const cover=el('button','',gallery);cover.className='album groupRow';
+      const info=el('span','',cover);
+      el('strong',first.photo_group||photoRange(first),info);
+      const start=photoDay(members.at(-1));
+      const end=members.reduce((last,n)=>[last,photoEnd(n)||photoDay(n)].sort()[1],start);
+      el('small',(first.photo_group?dateRange(start,start===end?null:end)+' · ':'')+
+        members.length+(members.length===1?' photo':' photos'),info).className='mut';
+      el('span','›',cover).style.flex='none';
+      cover.onclick=()=>{albumKey=key;drawGallery()};
+      cover.loadImage=async()=>{
+        try{
+          const blob=await request('/storage/v1/object/authenticated/diary-photos/'+path(first.photo));
+          if(!cover.isConnected)return;
+          const img=new Image(),url=URL.createObjectURL(blob);
+          img.alt='';img.src=url;
+          try{await img.decode()}finally{URL.revokeObjectURL(url)}
+          cover.prepend(img);
+        }catch{}
+      };
+      previews.observe(cover);
+    }
+    shown=photos.filter(n=>!album(n));
+    if(shown.length)heading('Single photos');
+  }
+  let day;
+  for(const n of shown){
+    if((!grouped||albumKey)&&day!==photoDay(n)){day=photoDay(n);heading(nice(day))}
     const card=el('figure','',gallery);
     const button=el('button','Loading…',card);button.className='preview';
     button.disabled=true;
@@ -513,6 +581,7 @@ function drawGallery(){
     };
     previews.observe(button);
     const caption=el('figcaption','',card);
+    if(n.photo_group)el('small',n.photo_group,caption).className='mut';
     if(n.photo_title)el('strong',n.photo_title,caption);
     if(n.photo_subtitle)el('span',n.photo_subtitle,caption);
     el('time',photoRange(n),caption).dateTime=photoDay(n);
@@ -544,7 +613,7 @@ $('viewer').onclose=()=>{
 const menuButtons=[...$('homePage').querySelectorAll('button[data-page]')];
 let currentPage='home';
 function showPage(){
-  if(!session||$('diary').hidden)return;
+  if(!session||!unlockKey||closing||$('diary').hidden)return;
   const target=menuButtons.find(button=>button.dataset.page===location.hash.slice(1));
   const page=target?.dataset.page||'home';
   const previous=currentPage;
@@ -595,7 +664,7 @@ for(const [id,button] of [['galleryFiles','uploadPhotos'],['galleryCamera','take
       photoStatus('Check the dates. To must be on or after From.');
       return;
     }
-    const details={photo_title:$('uploadTitle').value.trim()||null,
+    const details={photo_group:$('uploadGroup').value.trim()||null,photo_title:$('uploadTitle').value.trim()||null,
       photo_subtitle:$('uploadSubtitle').value.trim()||null,photo_date:$('uploadDate').value||iso(new Date()),photo_end_date:$('uploadDateEnd').value||null};
     const inputs=document.querySelectorAll('#uploadDetails input');
     for(const field of inputs)field.disabled=true;
@@ -722,3 +791,172 @@ function drawChats(){
     };
   }
 }
+
+// Task and calendar data are available to the signed-in planner before unlocking.
+let month=new Date(),selectedDay=null;
+const taskDay=t=>t.date||iso(new Date(t.made));
+function calendar(){
+  const year=month.getFullYear(),m=month.getMonth();
+  $('month').textContent=month.toLocaleDateString('en',{month:'long',year:'numeric'});
+  const grid=$('days');grid.replaceChildren();
+  for(const label of ['Su','Mo','Tu','We','Th','Fr','Sa'])el('span',label,grid);
+  const active=new Set(todos.filter(t=>!t.done).map(taskDay));
+  for(let n=1;n<=new Date(year,m+1,0).getDate();n++){
+    const d=new Date(year,m,n),day=iso(d),btn=el('button',n,grid);
+    if(n===1)btn.style.gridColumnStart=d.getDay()+1;
+    if(day===iso(new Date()))btn.classList.add('today');
+    if(active.has(day))btn.classList.add('hasTasks');
+    btn.setAttribute('aria-label',nice(day));
+    btn.setAttribute('aria-pressed',day===selectedDay);
+    btn.onclick=()=>{selectedDay=day;drawTodos()};
+  }
+  $('todoPage').querySelector('h2').textContent=selectedDay?'To-do · '+nice(selectedDay):'To-do';
+}
+for(const [key,delta] of [['prevMonth',-1],['nextMonth',1]]){
+  $(key).onclick=()=>{month=new Date(month.getFullYear(),month.getMonth()+delta,1);calendar()};
+}
+$('allTasks').onclick=()=>{selectedDay=null;drawTodos()};
+$('today').onclick=()=>{month=new Date();selectedDay=iso(month);drawTodos()};
+
+const memoryKey='planner.session.v1';
+let unlockKey=null,remember=false,lockTimer;
+function recalled(){
+  try{return JSON.parse(localStorage.getItem(memoryKey))}catch{return null}
+}
+function persist(s){
+  if(!remember)return;
+  try{
+    localStorage.setItem(memoryKey,JSON.stringify({access_token:s.access_token,refresh_token:s.refresh_token,
+      expires_at:s.expires_at,user:{id:s.user.id}}));
+  }catch{
+    remember=false;
+    $('taskStatus').textContent='Device storage is unavailable. Sign in again next time.';
+  }
+}
+function forget(){
+  remember=false;
+  try{localStorage.removeItem(memoryKey)}catch{}
+}
+async function renewSession(){
+  const refresh=async()=>{
+    const saved=remember&&recalled();
+    if(remember&&saved?.user?.id!==session.user.id)throw Error('401');
+    if(saved&&saved.expires_at*1000>Date.now()+60000){session=saved;return}
+    const fresh=await request('/auth/v1/token?grant_type=refresh_token','POST',
+      {refresh_token:(saved||session).refresh_token},false);
+    if(fresh.user.id!==session.user.id)throw Error('401');
+    session=fresh;persist(session);
+  };
+  return navigator.locks?navigator.locks.request(memoryKey,refresh):refresh();
+}
+async function startPlanner(){
+  const list=await readRows('kind=eq.todo&');
+  todos=list;drawTodos();
+  $('login').reset();$('login').hidden=true;$('diary').hidden=false;
+  showPlanner();
+}
+function showPlanner(){
+  clearTimeout(lockTimer);
+  $('diary').classList.add('sealed');
+  for(const d of document.querySelectorAll('dialog[open]'))d.close();
+  $('homePage').hidden=true;$('pageSwitch').hidden=true;$('lockNow').hidden=true;
+  $('heading').textContent=document.title='Planner';
+  $('planner').hidden=false;
+  $('taskSlot').append($('todoPage'));$('todoPage').hidden=false;
+  $('gallery').replaceChildren();previews.disconnect();
+  selectedDay=null;drawTodos();currentPage='planner';
+  if(location.hash)history.replaceState(null,'',location.pathname);
+  scrollTo(0,0);
+}
+let closing=false,backgroundAt=0;
+async function seal(){
+  if(!unlockKey||closing)return;
+  closing=true;
+  showPlanner();
+  try{
+    await flush();
+    while(pendingWrites||$('logout').disabled||$('chatFields').disabled)
+      await new Promise(resolve=>setTimeout(resolve,150));
+    const oldKey=unlockKey;
+    unlockKey=null;
+    fetch(BASE+'/rest/v1/rpc/lock_diary',{method:'POST',credentials:'omit',keepalive:true,
+      headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'x-diary-unlock':oldKey,'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
+    if(!cur.dirty&&!chatDirty&&!document.querySelector('.listCard input:not([type=date])')?.value){
+      notes=[];items=[];groups=[];chats=[];selectedPhoto=null;
+      for(const id of ['list','listGroups','chatList'])$(id).replaceChildren();
+      reset();resetChat();$('photoForm').reset();$('nameForm').reset();
+    }
+  }finally{closing=false}
+}
+$('lockNow').onclick=seal;
+function promptUnlock(){
+  if(!session||closing||unlockKey||$('diary').hidden||$('unlockDialog').open)return;
+  $('unlockError').textContent='';$('passcode').value='';
+  $('unlockDialog').showModal();$('passcode').focus();
+}
+let hold,x,y;
+function cancelHold(){clearTimeout(hold);hold=null}
+function startHold(){
+  if(!hold)hold=setTimeout(()=>{cancelHold();promptUnlock()},3000);
+}
+document.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary||e.button!==0||e.target.closest('input,textarea,dialog,#accountTools,#updates'))return cancelHold();
+  x=e.clientX;y=e.clientY;startHold();
+});
+document.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>15)cancelHold()});
+for(const type of ['pointercancel','pointerup','keyup'])document.addEventListener(type,cancelHold);
+document.addEventListener('contextmenu',e=>{if(hold||$('unlockDialog').open)e.preventDefault()});
+$('heading').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();startHold()}};
+$('cancelUnlock').onclick=()=>$('unlockDialog').close();
+$('unlockDialog').onclose=()=>{$('passcode').value=''};
+$('unlockForm').onsubmit=async e=>{
+  e.preventDefault();
+  if(closing||unlockKey)return;
+  const passcode=$('passcode').value;$('passcode').value='';
+  $('unlock').disabled=true;$('unlockError').textContent='Checking…';
+  try{
+    const key=await request('/rest/v1/rpc/unlock_diary','POST',{passcode});
+    if(!key){$('unlockError').textContent='Incorrect password or temporarily locked. After five tries, wait five minutes.';return}
+    if(!$('unlockDialog').open||document.hidden)return;
+    unlockKey=key;refresh();
+    await loadItems();
+    if(!$('unlockDialog').open||document.hidden||!unlockKey){await seal();return}
+    $('unlockDialog').close();$('planner').hidden=true;
+    $('diary').classList.remove('sealed');
+    $('homePage').after($('todoPage'));$('lockNow').hidden=false;
+    $('heading').textContent='My Diary';
+    $('import').hidden=!legacy().length;
+    $('save').disabled=false;statusText('Private cloud • Wait for “Saved” before closing.');
+    if(location.hash)history.replaceState(null,'',location.pathname);
+    showPage();
+    lockTimer=setTimeout(seal,11*60*60*1000);
+  }catch{
+    unlockKey=null;
+    $('unlockError').textContent='Could not unlock. Check your connection and try again.';
+  }finally{$('unlock').disabled=false}
+};
+document.addEventListener('visibilitychange',()=>{
+  cancelHold();
+  if(document.hidden){
+    backgroundAt=Date.now();
+    if(unlockKey)document.body.classList.add('masked');
+    if($('unlockDialog').open)$('unlockDialog').close();
+  }else{
+    if(unlockKey&&backgroundAt&&Date.now()-backgroundAt>30000)seal();
+    document.body.classList.remove('masked');backgroundAt=0;
+  }
+});
+window.addEventListener('storage',e=>{
+  if(e.key===memoryKey&&remember&&(!e.newValue||recalled()?.user?.id!==session?.user?.id))location.reload();
+});
+(async()=>{
+  const stored=recalled();
+  if(!stored?.refresh_token||!stored?.user?.id)return;
+  session=stored;remember=true;$('login').hidden=true;
+  try{await startPlanner()}
+  catch(e){
+    if(['400','401','403'].includes(e.message))forget();
+    session=null;$('login').hidden=false;
+    $('message').textContent=remember?'Could not reconnect. Reload when online.':'Your session expired. Sign in again.';
+  }
+})();

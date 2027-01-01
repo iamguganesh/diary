@@ -1,5 +1,5 @@
 # My Diary
-The app uses Supabase project jbyzyqpyvclloeqbzzkv. The migration in supabase/migrations has already been applied. Only the publishable key belongs in the browser. Login sessions stay in memory. Legacy imports require confirmation.
+The app uses Supabase project jbyzyqpyvclloeqbzzkv. The migration in supabase/migrations has already been applied. Only the publishable key belongs in the browser. Stay signed in saves the Supabase session in browser storage on trusted devices. The separate unlock token stays in memory. The planner can only read and write tasks while locked. Provision a bcrypt verifier privately in diary_private.locks for each approved account. Never commit a password or verifier. Legacy imports require confirmation.
 Run node tests/cloud.cjs from this directory with Playwright and Chromium for the simulated browser test.
 For email confirmations, set the Supabase Site URL and allowed redirect to https://iamguganesh.github.io/diary/ and verify delivery. Supabase's default sender limits delivery to team members. Users sign in with their password after confirmation.
 

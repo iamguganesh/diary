@@ -10,7 +10,7 @@
     const wanted = Number(current.searchParams.get('diaryUpdate'));
     current.searchParams.delete('diaryUpdate');
     history.replaceState(history.state, '', current);
-    status.textContent = release >= wanted ? 'My Diary is up to date.' : 'Update still publishing. Check again shortly.';
+    status.textContent = release >= wanted ? 'App is up to date.' : 'Update still publishing. Check again shortly.';
   }
 
   async function check(manual=false) {
@@ -30,8 +30,8 @@
         next = Number(match[1]);
         panel.classList.add('ready');
         button.textContent = 'Update now';
-        status.textContent = 'A new version of My Diary is ready.';
-      } else if (manual) status.textContent = 'My Diary is up to date.';
+        status.textContent = 'An update is ready.';
+      } else if (manual) status.textContent = 'App is up to date.';
     } catch {
       if (manual) status.textContent = 'Couldn’t check. Connect to the internet and try again.';
     } finally {button.disabled = false}
@@ -62,7 +62,7 @@
     const signedIn = !document.getElementById('diary').hidden;
     const reason = blocker();
     if (reason) {status.textContent = reason;return}
-    if (!confirm(signedIn ? 'Update My Diary? Your saved entries will stay in the cloud. You’ll need to sign in again.' :
+    if (!confirm(signedIn ? 'Update the app? Your saved entries will stay in the cloud.' :
       'Reload My Diary to update? Any text in the sign-in form will be cleared.')) return;
     button.disabled = true;
     try {
@@ -76,7 +76,7 @@
       const marker = (await response.text()).match(/<meta name="diary-release" content="(\d+)"/);
       if (!response.ok || Number(marker?.[1]||0)<next) throw Error();
       const blocked = blocker();
-      if (blocked || signedIn !== !document.getElementById('diary').hidden || (signedIn && (cur.dirty || currentPage!=='home'))) {
+      if (blocked || signedIn !== !document.getElementById('diary').hidden || (signedIn && (cur.dirty || !['home','planner'].includes(currentPage)))) {
         status.textContent = blocked || 'Finish editing and try again from Home.';
         return;
       }

@@ -13,8 +13,9 @@ await p.route(endpoint+'/**',r=>{
  assert.equal(url.searchParams.get('redirect_to'),'https://example.org/diary/');
  return r.fulfill({json:{}})
  }
- if(q.includes('/token'))return r.fulfill({json:{user:{id:'abc',email:'sample@example.org'},access_token:'test',expires_at:Date.now()/1000+7200}});
+ if(q.includes('/token'))return r.fulfill({json:{user:{id:'abc',email:'sample@example.org'},access_token:'test',refresh_token:'mock-refresh',expires_at:Date.now()/1000+7200}});
  assert.equal(req.headers().authorization,'Bearer test');
+ if(q.includes('/rpc/unlock_diary'))return r.fulfill({json:'test-grant'});
  if(q.includes('/rest/')){
  if(m==='POST'){const item=req.postDataJSON();rows.set(item.id,item)}
  if(m==='PATCH'){
@@ -23,7 +24,7 @@ await p.route(endpoint+'/**',r=>{
   return r.fulfill({json:[item]});
  }
  if(m==='DELETE')rows.delete(url.searchParams.get('id').slice(3));
- if(m==='GET')return r.fulfill({json:[...rows.values()]});
+ if(m==='GET')return r.fulfill({json:[...rows.values()].filter(i=>(!url.searchParams.has("kind")||i.kind==="todo"))});
  }
  if(q.includes('/storage/')){
  const key=q.split('/diary-photos/').pop();
@@ -34,7 +35,11 @@ await p.route(endpoint+'/**',r=>{
  return r.fulfill({json:{}});
 });
 await p.goto('https://example.org/diary/');
-const login=async()=>{await p.fill('#email','sample@example.org');await p.fill('#password','example-test');await p.click('#enter');await p.waitForSelector('#diary')};
+const login=async page=>{if(await p.isVisible("#login")){await p.fill('#email','sample@example.org');await p.fill('#password','example-test');await p.click('#enter');}
+ await p.waitForSelector('#planner');assert(!await p.isVisible('#homePage'));
+ await p.evaluate(()=>promptUnlock());await p.fill('#passcode','demo');await p.click('#unlock');
+ await p.waitForSelector('#homePage');if(page)await p.click('[data-page='+page+']');
+};
 assert.equal(await p.isVisible('#diary'),false);
 await p.fill('#email','sample@example.org');await p.fill('#password','example-test');await p.click('#signup');
 await p.waitForFunction(()=>document.querySelector('#message').textContent.includes('Check your email'));
@@ -69,7 +74,7 @@ assert.equal(await p.locator('figure').count(),0);
 await home();await openPage('notes');
 assert.equal(await p.locator('article').count(),0);
 await home();await openPage('chats');
-await p.reload();await login();
+await p.reload();await login('chats');
 assert.equal(await p.innerText('#chatList time'),'2/12/26 to 4/12/26');
 await p.fill('#chatSearch','missing');assert.equal(await p.locator('#chatList details').count(),0);
 await p.fill('#chatSearch','Hello');await p.click('#chatList summary');
@@ -89,15 +94,15 @@ await p.fill('#text','A: Hello\nB: Bye');
 await p.fill('#date','2026-12-02');await p.fill('#dateEnd','2026-12-04');
 await p.setInputFiles('#photo','icon-192.png');await p.click('#save');
 await p.waitForSelector('article');assert.equal(rows.size,2);
-assert.equal(await p.evaluate(()=>localStorage.length),0);
-await Promise.all([p.waitForNavigation(),p.click('#logout')]);await p.waitForSelector('#login');await login();
+assert(await p.evaluate(()=>localStorage.getItem('planner.session.v1')&&!JSON.stringify(localStorage).includes('test-grant')));
+await Promise.all([p.waitForNavigation(),p.click('#logout')]);await p.waitForSelector('#login');await login('notes');
 assert.equal(await p.innerText('article p'),'A: Hello\nB: Bye');
 assert.equal(await p.innerText('#list h2'),'2/12/26 to 4/12/26');
 await p.click('article button');await p.waitForSelector('article img');
 assert.equal(await p.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
 await p.getByText('Delete',{exact:true}).click();await p.waitForSelector('article',{state:'detached'});await p.waitForTimeout(300);
 assert.equal(rows.size,1);assert.equal(photos.size,0);await p.evaluate(()=>localStorage.setItem('diary',JSON.stringify([{id:'old',text:'browser note',made:123,date:'2026-01-01'}])));
-await p.reload();await login();assert.equal(rows.size,1);
+await p.reload();await login('notes');assert.equal(rows.size,1);
 await p.click('#import');await p.waitForSelector('article');
 assert.equal(await p.innerText('article p'),'browser note');
 assert.equal(rows.size,2);
@@ -144,13 +149,20 @@ await p.click('#uploadDetails summary');
 await p.fill('#uploadTitle','Coffee');await p.fill('#uploadDate','2022-03-04');await p.fill('#uploadDateEnd','2022-03-06');
 await p.setInputFiles('#galleryFiles','icon-192.png');
 await p.waitForSelector('figcaption strong:text("Coffee")');
-await p.reload();await login();
+await p.reload();await login('photos');
 await p.waitForSelector('#gallery img');
 assert.deepEqual(await p.locator('figcaption strong').allTextContents(),['Coffee','Holiday']);
 assert.deepEqual(await p.locator('figcaption time').allTextContents(),['4/3/22 to 6/3/22','21/2/19 to 25/2/19']);
 assert.equal(await p.innerText('figcaption span'),'Mountain walk');
 assert.equal(await p.locator('#gallery time').last().getAttribute('datetime'),'2019-02-21');
 if(process.env.CAPTURE)await p.screenshot({path:'/tmp/photo-check.png'});
+await p.getByText('Edit details',{exact:true}).first().click();
+await p.fill('#photoDateEnd','');await p.fill('#photoDate','2019-02-21');await p.click('#savePhoto');
+await p.waitForSelector("#photoDialog",{state:"hidden"});
+await p.click('#grouped');assert.equal(await p.locator('.album').count(),1);
+assert.deepEqual(await p.locator('figcaption strong').allTextContents(),['Coffee']);
+await p.click('.album');assert.deepEqual(await p.locator('figcaption strong').allTextContents(),['Holiday']);
+await p.click('#daily');
 await home();await openPage('lists');
 assert.equal(await card.count(),2);
 await card.last().locator('.pencil').click();
@@ -168,7 +180,7 @@ for(const width of [320,375,412]){
 }
 await home();await openPage('photos');
 await p.getByText('Delete photo',{exact:true}).first().click();
-await p.waitForSelector('figure:nth-child(2)',{state:'detached'});
+await p.locator('figure').nth(1).waitFor({state:'detached'});
 await p.getByText('Delete photo',{exact:true}).click();
 await p.waitForSelector('#gallery figure',{state:'detached'});
 await home();await openPage('notes');
