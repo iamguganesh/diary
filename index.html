@@ -10,9 +10,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>My Diary</title>
+<meta name="diary-release" content="1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://jbyzyqpyvclloeqbzzkv.supabase.co; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<script src="./install.js"></script>
+<script src="./install.js?v=1"></script>
 <style>
 #installBox{max-width:24rem;margin:0 auto}
 #install{width:100%;background:var(--paper);color:var(--acc);font-weight:600;min-height:48px}
@@ -103,6 +104,11 @@ figcaption{font-size:.85rem;overflow-wrap:anywhere;margin:.35rem 0}
 #chatList time{display:block;font-weight:400;margin-top:.2rem}
 #chatList p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto}
 #chatList img{display:block;max-width:100%;border-radius:.4rem}
+#updates{margin:1rem auto;text-align:center;max-width:24rem}
+#checkUpdate{background:none;color:var(--acc);border:none;text-decoration:underline;text-underline-offset:.2em;font-size:.92rem;min-height:44px}
+#updates.ready{background:var(--paper);border:1px solid var(--line);padding:.85rem;border-radius:14px}
+#updates.ready #checkUpdate{background:var(--acc);color:var(--on);text-decoration:none;margin-top:.5rem}
+body:has(#diary:not([hidden]) #homePage[hidden]) #updates{display:none}
 </style>
 </head>
 <body>
@@ -233,7 +239,12 @@ figcaption{font-size:.85rem;overflow-wrap:anywhere;margin:.35rem 0}
 </section>
 
 </section>
+<footer id="updates">
+<div class="mut" id="updateStatus" role="status"></div>
+<button type="button" id="checkUpdate">Check for updates</button>
+</footer>
 </main>
-<script src="./diary.js" defer></script>
+<script src="./diary.js?v=1" defer></script>
+<script src="./updates.js?v=1" defer></script>
 </body>
 </html>

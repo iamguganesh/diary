@@ -70,7 +70,7 @@
     };
     update();
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js', {scope:'./'}).catch(() => {
+      navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'}).catch(() => {
         console.warn('Diary could not register the home-screen service worker.');
       });
     }

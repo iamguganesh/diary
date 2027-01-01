@@ -1,7 +1,7 @@
 const {chromium,devices}=require('playwright'),assert=require('node:assert/strict');
 const http=require('node:http'),fs=require('node:fs');
 const server=http.createServer((req,res)=>{
- const name=req.url==='/diary/'?'index.html':req.url.slice(7);
+ const name=req.url.split('?')[0].slice(7)||'index.html';
  if(!/^[a-z0-9.-]+$/.test(name)||!fs.existsSync(name)){res.writeHead(404);res.end();return}
  res.setHeader('Content-Type',{'js':'application/javascript','html':'text/html','webmanifest':'application/manifest+json','png':'image/png'}[name.split('.').pop()]||'text/plain');
  res.end(fs.readFileSync(name));

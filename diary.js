@@ -120,7 +120,13 @@ const table='/rest/v1/diary_items';
 const bucket='/storage/v1/object/diary-photos/';
 const path=name=>session.user.id+'/'+name;
 const uuid=()=>crypto.randomUUID();
+let pendingWrites=0;
 async function request(endpoint,method='GET',body,auth=true){
+  if(method!=='GET')pendingWrites++;
+  try{return await sendRequest(endpoint,method,body,auth)}
+  finally{if(method!=='GET')pendingWrites--}
+}
+async function sendRequest(endpoint,method,body,auth){
   if(auth && session.expires_at*1000<Date.now()+60000){
     renewing??=request('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:session.refresh_token},false)
       .then(s=>{if(s.user.id!==session.user.id)throw Error();session=s}).finally(()=>renewing=null);

@@ -5,7 +5,7 @@ try{
 const p=await b.newPage({viewport:{width:375,height:820}});p.setDefaultTimeout(5000);
 const errors=[];p.on('pageerror',e=>errors.push(e.message));
 const rows=new Map(),photos=new Map();
-await p.route('https://example.org/diary/**',r=>r.fulfill({path:process.cwd()+'/'+(r.request().url().split('/').pop()||'index.html')}));
+await p.route('https://example.org/diary/**',r=>r.fulfill({path:process.cwd()+'/'+(new URL(r.request().url()).pathname.split('/').pop()||'index.html')}));
 const endpoint=require('fs').readFileSync('diary.js','utf8').match(/const BASE='([^']+)'/)[1];
 await p.route(endpoint+'/**',r=>{
  const req=r.request(),url=new URL(req.url()),m=req.method(),q=url.pathname;
