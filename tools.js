@@ -5,12 +5,9 @@
   const now=()=>today()+'T'+pad(new Date().getHours())+':'+pad(new Date().getMinutes());
   const days=date=>(Date.parse(date)-Date.parse(today()))/86400000;
   const when=v=>new Date(v).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
-  const privateKind=k=>['pressure','health','expense','activity','dashboard'].includes(k);
+  const privateKind=k=>['expense','activity','dashboard'].includes(k);
   const date=['date','Date','date'], time=['at','Date and time','datetime-local'];
-  const note=['note','Notes (optional)','textarea',true];
   const config={
-    water:['Water tracker','M12 2Q5 11 5 15a7 7 0 0 0 14 0Q19 11 12 2ZM8 15q0 3 3 4',
-      [date,['ml','Water (ml)','number']], 'Log each drink to see your total for the selected day.'],
     quick:['Quick notes','M4 3H20V14L14 21H4ZM14 21V14H20M8 8H16M8 12H11',
       [['text','Quick note','textarea']],'Visible in Planner without the diary password.'],
     reminder:['Reminders','M3 18h18l-3-5V9a6 6 0 0 0-12 0v4ZM10 21h4M12 3V1',
@@ -28,26 +25,20 @@
       'Select a date to see spending for that day and month.'],
     dashboard:['Health Dashboard','M2 12H6L10 4L14 20L18 12H22',[],''],
     activity:['Activity','M2 12H6L10 4L14 20L18 12H22',[],
-      'Health Connect · Daily totals are separate from manual health entries.'],
-    health:['Health tracker','M12 21L3 12C-2 4 8 0 12 6C16 0 26 4 21 12ZM5 12H9L11 9L14 15L16 12H19',
-      [date,['sleep','Sleep (hours)','number',true],['steps','Steps','number',true],['weight','Weight (kg)','number',true],note],
-      'Log sleep, weight or a note. Manual steps are optional on days without synced steps.'],
-    pressure:['Blood pressure','M2 12H7L10 4L14 20L17 12H22',
-      [time,['sys','Systolic (mmHg)','number'],['dia','Diastolic (mmHg)','number'],['pulse','Pulse (bpm, optional)','number',true],note],
-      'Enter readings from your monitor. This log does not measure or diagnose blood pressure.']
+      'Health Connect · Activity received from Diary Sync.']
   };
   let kind,rows=[],editing,busy=false,version=0;
   const button=(parent,text,fn)=>{
     const b=el('button',text,parent);b.type='button';b.onclick=fn;return b;
   };
   Object.entries(config).forEach(([k,[label,path]],i)=>{
-    if(['health','activity','pressure'].includes(k))return;
+    if(k==='activity')return;
     const b=button($(privateKind(k)?'wellness':'tools'),label,()=>openTool(k));
     b.dataset.tool=k;
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
     const line=document.createElementNS(svg.namespaceURI,'path');line.setAttribute('d',path);svg.append(line);
-    const hue=[209,231,28,271,151,184,39,162,219,338,355][i];
+    const hue=[231,28,271,151,184,39,162,219][i];
     svg.style.background='hsl('+hue+' 85% 93%)';svg.style.color='hsl('+hue+' 65% 32%)';b.prepend(svg);
   });
 
@@ -63,7 +54,7 @@
     version++;disable(false);list.hidden=false;list.inert=false;kind=null;editing=null;rows=[];busy=false;
     list.replaceChildren();form.replaceChildren();status.textContent='';
   }
-  dialog.onclose=()=>{clear();syncedSteps.clear();dashboardDay=''};
+  dialog.onclose=()=>{clear();dashboardDay=''};
   let dirty=false;
   form.oninput=()=>{if(kind!=='activity')dirty=true};
   const canClose=()=>!busy&&(!dirty||confirm('Discard unsaved changes?'));
@@ -89,7 +80,7 @@
           catch{field.select();status.textContent='Select and copy the code.'}
         }).className='primary';
       }else if(goal){
-        el('p','Manage daily goals in Health Dashboard.',form);
+        el('p','Open Diary Sync on your phone to send recent activity.',form);
       }else el('p','Install Diary Sync, then pair your phone to send the last seven days of available activity.',form);
       const bar=el('div','',form);bar.className='controls';
       button(bar,goal?'New code':'Pair phone',()=>{
@@ -114,51 +105,19 @@
     }catch{if(v===version)status.textContent='Could not connect. Close and reopen Activity.'}
     finally{if(v===version)disable(false)}
   }
-  let dashboardDay='',range=7,metric='steps',syncedSteps=new Set();
+  let dashboardDay='',range=7,metric='steps';
   const fields={
     steps:['Steps',''],km:['Distance','km'],kcal:['Active calories','kcal'],
-    water:['Water','ml'],sleep:['Sleep','h'],weight:['Weight','kg'],
-    sys:['Systolic','mmHg'],dia:['Diastolic','mmHg'],pulse:['Pulse','bpm']
   };
-  function summarize(sync,water,health,pressure){
-    const byDate=new Map();
-    const on=date=>{
-      if(!byDate.has(date))byDate.set(date,{});
-      return byDate.get(date);
-    };
-    for(const {data:d} of water){
-      const day=on(d.date);day.water=(day.water||0)+Number(d.ml);
-    }
-    // Rows arrive newest first. Keep the most recent value per daily measurement.
-    for(const {data:d} of health){
-      for(const k of ['sleep','steps','weight'])if(d[k]!=null&&d[k]!=='')on(d.date)[k]??=Number(d[k]);
-    }
-    for(const {data:d} of pressure.sort((a,b)=>b.data.at.localeCompare(a.data.at))){
-      const day=on(d.at.slice(0,10));
-      if(day.sys!=null)continue;
-      day.sys=Number(d.sys);day.dia=Number(d.dia);day.time=d.at.slice(11,16);
-      if(d.pulse)day.pulse=Number(d.pulse);
-    }
-    syncedSteps.clear();
-    for(const d of sync.days){
-      const day=on(d.day);
-      if(d.steps!=null){day.steps=d.steps;syncedSteps.add(d.day)}
-      if(d.meters!=null)day.km=d.meters/1000;
-      if(d.kcal!=null)day.kcal=d.kcal;
-    }
-    return byDate;
-  }
   const format=(n,k)=>n==null?'—':n.toLocaleString('en-IN',{maximumFractionDigits:3})+' '+fields[k][1];
   async function dashboard(){
     const v=version;
     try{
-      const [sync,goals,water,health,pressure]=await Promise.all([
-        request('/rest/v1/rpc/activity_settings','POST',{action:'read'}),
-        request('/rest/v1/rpc/daily_goals','POST',{}),read('water'),read('health'),read('pressure')
-      ]);
+      const sync=await request('/rest/v1/rpc/activity_settings','POST',{action:'read'});
       if(v!==version||!dialog.open||!unlockKey||closing)return;
-      const history=summarize(sync,water,health,pressure);
-      goals.steps??=sync.goal||6000;
+      const history=new Map(sync.days.map(d=>[d.day,{
+        steps:d.steps,km:d.meters==null?null:d.meters/1000,kcal:d.kcal
+      }]));
       const latest=sync.days.map(d=>d.synced).sort().at(-1);
       status.textContent='';
       const last=latest?'Last sync · '+when(latest):'Waiting for first sync';
@@ -175,23 +134,6 @@
       picker.value=dashboardDay||today();picker.max=today();
       picker.oninput=e=>e.stopPropagation();
       picker.onchange=()=>{if(picker.value&&picker.checkValidity()){dashboardDay=picker.value;render()}};
-      const settings=el('details','',form);
-      el('summary','Daily goals',settings);
-      for(const [k,label,max,step] of [['steps','Steps',200000,1],['water','Water (ml)',50000,1],['sleep','Sleep (hours)',24,0.1]]){
-        const input=el('input','',el('label',label,settings));
-        Object.assign(input,{name:k,type:'number',min:step,max,step,value:goals[k]??'',required:k==='steps'});
-      }
-      button(settings,'Save goals',async()=>{
-        if(!form.reportValidity()||busy)return;
-        const values=Object.fromEntries([...new FormData(form)].map(([k,val])=>[k,val?Number(val):null]));
-        disable(true);
-        try{
-          const saved=await request('/rest/v1/rpc/daily_goals','POST',{settings:values});
-          if(v!==version||!dialog.open)return;
-          Object.assign(goals,saved);dirty=false;settings.open=false;status.textContent='Goals saved';render();
-        }catch{if(v===version)status.textContent='Could not save goals. Try again.'}
-        finally{if(v===version)disable(false)}
-      }).className='primary';
       function render(){
         const date=picker.value,day=history.get(date)||{};
         list.replaceChildren();
@@ -202,25 +144,10 @@
             const card=el('article','',grid);card.dataset.metric=k;
             el('small',fields[k][0],card).className='mut';
             el('p',format(day[k],k),card).className='value';
-            if(goals[k]){
-              el('small','Goal '+format(goals[k],k),card);
-              if(day[k]!=null){
-                const bar=el('progress','',card);bar.max=goals[k];bar.value=day[k];
-                bar.setAttribute('aria-label',fields[k][0]+' goal');
-              }
-            }
           }
         }
-        const fallback=day.steps!=null&&!syncedSteps.has(date);
-        group('Automatic · Health Connect',fallback?['km','kcal']:['steps','km','kcal']);
-        group('Manual entries',[...(fallback?['steps']:[]),'water','sleep','weight']);
-        const bp=el('article','',list);
-        el('small','Blood pressure'+(day.time?' · latest at '+day.time:''),bp).className='mut';
-        el('p',day.sys==null?'—':day.sys+' / '+day.dia+' mmHg',bp).className='value';
-        if(day.pulse!=null)el('p',format(day.pulse,'pulse')+' pulse',bp);
-        const actions=el('div','',list);actions.className='controls';
-        link(actions,'water','Water');link(actions,'health','Sleep & weight');link(actions,'pressure','Blood pressure');
-        el('p','Water is also visible in Planner. Synced steps replace manual steps in totals. Dashes mean no data.',list).className='mut';
+        group('Health Connect',Object.keys(fields));
+        el('p','A dash means no synced reading for this date.',list).className='mut';
         el('h2','Trends',list);
         const select=el('select','',list);select.setAttribute('aria-label','Measurement');
         for(const [k,[name]] of Object.entries(fields))el('option',name,select).value=k;
@@ -241,11 +168,10 @@
           }
           el('small',range+' day'+(range===1?'':'s')+' ending '+nice(date),chart);
           if(!points.length){el('p','No readings for this period.',chart);return}
-          const avg=['sleep','sys','dia','weight','pulse'].includes(metric);
-          const value=points.reduce((a,p)=>a+p.n,0)/(avg?points.length:1);
-          el('p',(avg?'Average ':'Total ')+format(value,metric),chart).className='value';
+          const value=points.reduce((a,p)=>a+p.n,0);
+          el('p','Total '+format(value,metric),chart).className='value';
           el('small',points.length+' of '+range+' days recorded',chart);
-          const max=Math.max(1,goals[metric]||0,...points.map(p=>p.n));
+          const max=Math.max(1,...points.map(p=>p.n));
           for(const p of points){
             const line=el('p',nice(p.key)+' · '+format(p.n,metric),chart);
             const bar=el('progress','',chart);bar.max=max;bar.value=p.n;bar.setAttribute('aria-label',line.textContent);
@@ -259,7 +185,7 @@
   async function openTool(k,nested=false){
     if((dialog.open&&!nested)||privateKind(k)&&(!unlockKey||closing))return;
     clear();dirty=false;kind=k;
-    if(!nested){dashboardDay='';syncedSteps.clear()}
+    if(!nested)dashboardDay='';
     $('backHealth').hidden=!nested||k==='dashboard';
     $('backHealth').onclick=()=>{if(canClose())openTool('dashboard',true)};
     const v=version;
@@ -281,19 +207,11 @@
       if(type!=='textarea')field.type=type;
       field.name=key;field.required=!optional;field.maxLength=type==='textarea'?8000:250;
       if(type==='number'){
-        field.min=['steps','sleep'].includes(key)?0:key==='weight'?0.1:1;
-        if(['weight','sleep'].includes(key))field.step='0.1';
         if(key==='amount'){
           field.min='0.01';field.step='0.01';field.max='999999999.99';field.inputMode='decimal';
         }
-        if(key==='sleep')field.max=24;
       }
-      field.value=row?.data[key]??(key==='date'?day||today():key==='at'?(day?day+now().slice(10):now()):key==='ml'?250:'');
-      if(kind==='health'&&key==='steps'&&!row){
-        const dateField=form.elements.date;
-        const update=()=>{field.parentElement.hidden=syncedSteps.has(dateField.value);if(field.parentElement.hidden)field.value=''};
-        dateField.onchange=update;update();
-      }
+      field.value=row?.data[key]??(key==='date'?day||today():key==='at'?now():'');
       if(key==='category'){
         field.maxLength=40;field.placeholder='Choose or type a category';
         const options=el('datalist','',form);options.id='expenseCategories';
@@ -301,10 +219,10 @@
         for(const name of new Set(['Food','Travel','Shopping','Bills','Health','Other',...rows.map(r=>r.data.category)]))
           el('option','',options).value=name;
       }
-      if(['water','expense'].includes(kind)&&key==='date')field.onchange=draw;
+      if(kind==='expense'&&key==='date')field.onchange=draw;
     }
     const bar=el('div','',form);bar.className='row';
-    el('button',row?'Save changes':kind==='water'?'Add drink':'Add',bar).className='primary';
+    el('button',row?'Save changes':'Add',bar).className='primary';
     if(row)button(bar,'Cancel',()=>{editor();draw()});
   }
   form.onsubmit=e=>{
@@ -314,9 +232,6 @@
     for(const [key,,,optional] of config[kind][2]){
       data[key]=form.elements[key].value.trim();
       if(!optional&&!data[key]){status.textContent='Fill in the required fields.';return}
-    }
-    if(kind==='health'&&!['sleep','steps','weight','note'].some(k=>data[k])){
-      status.textContent='Add a measurement or note.';return;
     }
     save(editing,data);
   };
@@ -330,7 +245,7 @@
       await request(api+filter,!row?'POST':data?'PATCH':'DELETE',!row?{kind:k,data}:data?{data}:undefined);
       if(k==='reminder')refreshDue();
       if(v!==version||!dialog.open)return;
-      editor(null,['water','expense'].includes(k)?(data||row.data).date:null);disable(true);
+      editor(null,k==='expense'?(data||row.data).date:null);disable(true);
       list.replaceChildren();status.textContent='Saved. Refreshing…';
       const updated=await read(k);
       if(v!==version||!dialog.open)return;
@@ -389,11 +304,6 @@
   function draw(){
     list.replaceChildren();
     let shown=kind==='expense'?expenses():rows.slice();
-    if(kind==='water'){
-      const day=form.elements.date.value;
-      shown=shown.filter(r=>r.data.date===day);
-      el('p',shown.reduce((n,r)=>n+Number(r.data.ml),0)+' ml total',list).className='value';
-    }
     if(kind==='shopping'||kind==='reminder')shown.sort((a,b)=>
       Number(!!a.data.done)-Number(!!b.data.done)||(a.data.at||'').localeCompare(b.data.at||''));
     if(kind==='countdown')shown.sort((a,b)=>Number(days(a.data.date)<0)-Number(days(b.data.date)<0)||a.data.date.localeCompare(b.data.date));
@@ -404,16 +314,8 @@
       const main=el('p',d.text||'',card);
       let detail=when(row.created_at);
       if(d.done)main.style.textDecoration='line-through';
-      if(kind==='water')main.textContent=d.ml+' ml';
       if(kind==='expense'){
         main.textContent=money.format(paise(d)/100)+' · '+d.category;
-        detail=nice(d.date);
-      }
-      if(kind==='pressure'){
-        main.textContent=d.sys+' / '+d.dia+' mmHg'+(d.pulse?' · '+d.pulse+' bpm':'');detail=when(d.at);
-      }
-      if(kind==='health'){
-        main.textContent=[d.sleep&&d.sleep+' h sleep',d.steps&&d.steps+' steps',d.weight&&d.weight+' kg'].filter(Boolean).join(' · ');
         detail=nice(d.date);
       }
       if(kind==='countdown'){
