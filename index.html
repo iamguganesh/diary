@@ -60,17 +60,31 @@ body:has(#diary:not([hidden])) #installBox{display:none}
 #picked{max-width:100%}
 #photorow button, #chat{font-size:.9rem}
 button:disabled{opacity:.6}
-#pageSwitch,#uploadPhotos,.column form button{background:var(--acc);color:var(--on);border:0}
-.columns,#gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
-.column,figure{margin:0;padding:.55rem;background:var(--paper);border-radius:10px;min-width:0}
-.column h3{font-size:1rem;margin:0 0 .5rem}
-.column form{display:grid;grid-template-rows:auto 44px auto;gap:.4rem;align-items:center}
-.column input,.column form button{width:100%;min-width:0;padding:.45rem .3rem}
-.column input[type=date]{font:14px system-ui;height:42px}
-.column small{line-height:1.25}
-.column ol{margin:.5rem 0 0;padding-left:1.6rem}
-.column li,.entry{overflow-wrap:anywhere;padding:.45rem 0;border-top:1px solid var(--line)}
-.column time{display:block;color:var(--acc);margin-top:.8rem;font-size:.85rem}
+#pageSwitch,#uploadPhotos,.primary{background:var(--acc);color:var(--on);border:0}
+#gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+figure,.listCard,#uploadDetails{margin:0;padding:.6rem;background:var(--paper);border-radius:10px;min-width:0}
+.listBar{justify-content:space-between}
+#diary .listBar h2{margin:0;border:none;font-size:1.25rem}
+.listCard{margin:1rem 0;padding:1rem}
+.listCard h3{margin:0;flex:1;overflow-wrap:anywhere;font-size:1.12rem}
+.listCard header{display:flex;align-items:center;gap:.6rem}
+.listCard ol{padding-left:1.9rem;margin:.5rem 0 0}
+.listCard li{padding:.55rem 0;overflow-wrap:anywhere;border-top:1px solid var(--line)}
+.listCard li::marker,.listCard time{color:var(--acc);font-variant-numeric:tabular-nums}
+.listCard button{min-height:40px}
+.listCard .pencil{color:var(--acc);min-width:44px;display:grid;place-items:center}
+.listCard input,.editor input,.photoFields input{display:block;width:100%;min-width:0;margin:.35rem 0 .65rem}
+.listCard form{border-top:1px solid var(--line);margin-top:.6rem;padding-top:.6rem}
+.listCard .row{margin-bottom:0}
+.editor{color:var(--ink);background:var(--paper);border:0;border-radius:14px;width:min(92vw,24rem);padding:1.2rem}
+.editor::backdrop{background:#0f183477}
+.editor h3{margin-top:0}
+.editor .row{justify-content:space-between}
+#uploadDetails{padding:.8rem}
+#uploadDetails summary{cursor:pointer;color:var(--acc)}
+.photoFields{margin-top:.75rem}
+figcaption>*{display:block}
+figure button:not(.preview){margin:.2rem .2rem .2rem 0}
 .actions{display:flex;gap:.25rem;flex-wrap:wrap;margin-top:.3rem}
 .actions button,figure button{font-size:.85rem;padding:.35rem}
 figure button.preview{padding:0;width:100%;aspect-ratio:1;display:block;overflow:hidden}
@@ -79,7 +93,6 @@ figcaption{font-size:.85rem;overflow-wrap:anywhere;margin:.35rem 0}
 #viewer{max-width:95vw;background:var(--paper);border:none;border-radius:10px;padding:.6rem}
 #viewer::backdrop{background:#000b}
 #fullPhoto{display:block;max-width:88vw;max-height:75vh;margin-top:.5rem}
-@media(max-width:380px){.column{padding:.35rem}.columns{gap:.35rem}.column h3{font-size:.93rem}.column input[type=date]{font-size:13px}}
 #homePage [data-page="chats"]{grid-column:1/-1;flex-direction:row;min-height:6rem}
 #chatFields{border:0;padding:0;margin:0;min-width:0}
 #chatTitle,#chatSearch{width:100%;margin:.4rem 0}
@@ -133,27 +146,16 @@ figcaption{font-size:.85rem;overflow-wrap:anywhere;margin:.35rem 0}
 <div id="taskStatus" class="mut" role="status"></div>
 </section>
 <section id="listsPage" hidden>
-<h2>Lists</h2>
-<div class="columns">
-<section class="column">
-<h3>With date</h3>
-<form id="datedForm">
-<input id="datedText" aria-label="Dated item" placeholder="New item" required>
-<input id="itemDate" aria-label="Item date" type="date" min="0001-01-01" max="9999-12-31">
-<button>Add</button>
+<div class="row listBar"><h2>Lists</h2><button id="newList" class="primary">+ New list</button></div>
+<div id="listGroups"></div>
+<dialog class="editor" id="nameDialog">
+<form id="nameForm">
+<h3 id="nameHeading">New list</h3>
+<label>List name<input id="listName" maxlength="100" placeholder="My list"></label>
+<div class="row"><button type="button" id="cancelName">Cancel</button><button id="saveName" class="primary">Create list</button></div>
+<p id="nameError" role="status"></p>
 </form>
-<div id="datedItems"></div>
-</section>
-<section class="column">
-<h3>Without date</h3>
-<form id="plainForm">
-<input id="plainText" aria-label="Undated item" placeholder="New item" required>
-<small class="mut">Numbered in order</small>
-<button>Add</button>
-</form>
-<ol id="plainItems"></ol>
-</section>
-</div>
+</dialog>
 <div id="listStatus" class="mut" role="status"></div>
 </section>
 <section id="notesPage" hidden>
@@ -202,6 +204,25 @@ figcaption{font-size:.85rem;overflow-wrap:anywhere;margin:.35rem 0}
 <section id="photosPage" hidden>
 <h2>Photos</h2>
 <p class="mut">Photos you upload here and pictures from your notes. Tap a photo to enlarge it.</p>
+<details id="uploadDetails">
+<summary>Optional title, subtitle and date</summary>
+<div class="photoFields">
+<label>Title (optional)<input id="uploadTitle" maxlength="160"></label>
+<label>Subtitle (optional)<input id="uploadSubtitle" maxlength="500"></label>
+<label>Date<input id="uploadDate" type="date" min="0001-01-01" max="9999-12-31"></label>
+<small class="mut">Applies to your next upload. Leave the date blank to use today.</small>
+</div>
+</details>
+<dialog id="photoDialog" class="editor">
+<form id="photoForm">
+<h3>Edit photo details</h3>
+<label>Title (optional)<input id="photoTitle" maxlength="160"></label>
+<label>Subtitle (optional)<input id="photoSubtitle" maxlength="500"></label>
+<label>Date<input id="photoDate" type="date" required min="0001-01-01" max="9999-12-31"></label>
+<div class="row"><button type="button" id="cancelPhoto">Cancel</button><button id="savePhoto" class="primary">Save</button></div>
+<p id="photoError" role="status"></p>
+</form>
+</dialog>
 <div class="row"><button id="uploadPhotos">Add photos</button><button id="takePhoto">Camera</button></div>
 <input type="file" id="galleryFiles" accept="image/*" multiple hidden>
 <input type="file" id="galleryCamera" accept="image/*" capture="environment" hidden>

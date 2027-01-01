@@ -165,6 +165,7 @@ async function loadItems(){
     all.push(...rows);offset+=rows.length;if(rows.length<200)break;
   }
   notes=all.filter(n=>n.kind==='note');todos=all.filter(n=>n.kind==='todo');
+  groups=all.filter(n=>n.kind==='list_group');
   items=all.filter(n=>n.kind==='list');
   chats=all.filter(n=>n.kind==='chat');
   drawChats();drawLists();render();drawTodos();
@@ -192,7 +193,7 @@ async function write(c,text,date,file){
       await request(bucket+path(photo),'POST',await shrink(file));
       c.uploaded=file;c.pending=photo;
     }
-    const item={id:c.id,kind:'note',text,date,made:c.made,photo:c.pending||old||null};
+    const item={...notes.find(n=>n.id===c.id),id:c.id,kind:'note',text,date,made:c.made,photo:c.pending||old||null};
     await saveItem(item);
     c.photo=item.photo;c.pending=null;
     if(file===c.file)c.file=null;
@@ -297,80 +298,148 @@ $('logout').onclick=async()=>{
 };
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 
-let items=[];
+let items=[],groups=[],renaming=null;
 const listStatus=message=>$('listStatus').textContent=message;
-function drawLists(){
-  const dated=$('datedItems'),plain=$('plainItems');
-  dated.replaceChildren();plain.replaceChildren();
-  let day;
-  for(const item of [...items].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||a.made-b.made||a.id.localeCompare(b.id))){
-    if(item.date && item.date!==day){
-      day=item.date;
-      el('time',nice(day),dated).dateTime=day;
+const itemDate=item=>item.date||iso(new Date(item.made));
+function shortDate(date){
+  const [y,m,d]=date.split('-');
+  return Number(d)+'/'+Number(m)+'/'+y.slice(-2);
+}
+function nameList(group){
+  renaming=group;
+  $('nameHeading').textContent=group?'Rename list':'New list';
+  $('listName').value=group?.text||'';
+  $('listName').placeholder='List '+(groups.length+1);
+  $('saveName').textContent=group?'Save':'Create list';
+  $('nameError').textContent='';
+  $('nameDialog').showModal();$('listName').focus();
+}
+$('newList').onclick=()=>nameList(null);
+$('cancelName').onclick=()=>$('nameDialog').close();
+$('nameForm').onsubmit=async e=>{
+  e.preventDefault();
+  const group={id:renaming?.id||uuid(),made:renaming?.made??Date.now(),kind:'list_group',
+    text:$('listName').value.trim()||renaming?.text||$('listName').placeholder};
+  $('saveName').disabled=true;
+  try{
+    await saveItem(group);
+    groups=groups.filter(g=>g.id!==group.id).concat(group);
+    $('nameDialog').close();drawLists(group.id);
+  }catch{$('nameError').textContent='Could not save this list. Try again.'}
+  finally{$('saveName').disabled=false}
+};
+function drawLists(active){
+  const root=$('listGroups');root.replaceChildren();
+  const ids=new Set(groups.map(g=>g.id));
+  const grouped=new Map(groups.map(g=>[g.id,[]]));
+  for(const item of items){
+    const id=ids.has(item.list_id)?item.list_id:'original';
+    if(!grouped.has(id))grouped.set(id,[]);
+    grouped.get(id).push(item);
+  }
+  const all=[...groups].sort((a,b)=>b.made-a.made);
+  if(!ids.has('original')&&(!all.length||grouped.has('original')))
+    all.push({id:'original',made:0,text:'My list'});
+  for(const group of all){
+    const card=el('section','',root);card.className='listCard';
+    const head=el('header','',card);el('h3',group.text,head);
+    const editing=active===group.id;
+    const pencil=el('button',editing?'Done':'',head);
+    if(!editing){
+      pencil.className='pencil';
+      pencil.setAttribute('aria-label','Add or edit items in '+group.text);
+      pencil.innerHTML='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 21l5-1L21 7l-4-4L4 16Z M14 6l4 4"/></svg>';
     }
-    const row=item.date?el('div','',dated):el('li','',plain);
-    if(item.date)row.className='entry';
-    el('span',item.text,row);
-    const actions=el('div','',row);actions.className='actions';
-    const edit=el('button','Edit',actions),del=el('button','Delete',actions);
-    edit.onclick=()=>{
-      const input=$(item.date?'datedText':'plainText');
-      if(input.value && !confirm('Replace your unfinished item?'))return;
-      input.value=item.text;
-      input.form.dataset.edit=item.id;
-      input.form.querySelector('button').textContent='Save';
-      if(item.date)$('itemDate').value=item.date;
-      input.focus();
+    pencil.onclick=()=>drawLists(editing?null:group.id);
+    const rows=(grouped.get(group.id)||[]).sort((a,b)=>a.made-b.made||a.id.localeCompare(b.id));
+    const ol=el('ol','',card);
+    if(!rows.length&&!editing)el('div','Tap the pencil to add your first item.',card).className='mut';
+    let current=null;
+    for(const item of rows){
+      const li=el('li','',ol);
+      const date=itemDate(item);
+      el('time',shortDate(date),li).dateTime=date;
+      el('span',' - '+item.text,li);
+      if(!editing)continue;
+      const actions=el('div','',li);actions.className='actions';
+      el('button','Edit',actions).onclick=()=>{
+        current=item;text.value=item.text;when.value=date;save.textContent='Save';text.focus();
+      };
+      const del=el('button','Delete',actions);
+      del.onclick=async()=>{
+        if(!confirm('Delete this item?'))return;
+        del.disabled=true;
+        try{
+          await remove(item.id);
+          items=items.filter(i=>i.id!==item.id);li.remove();
+          if(current===item)resetRow();
+        }catch{del.disabled=false;notice.textContent='Could not delete. Try again.'}
+      };
+    }
+    if(!editing)continue;
+    const form=el('form','',card);
+    const text=el('input','',form);text.placeholder='Add an item';text.required=true;
+    text.setAttribute('aria-label','List item');text.autocomplete='off';
+    const when=el('input','',form);when.type='date';when.min='0001-01-01';when.max='9999-12-31';
+    when.setAttribute('aria-label','Item date');
+    const controls=el('div','',form);controls.className='row';
+    const save=el('button','Add',controls);save.className='primary';
+    const rename=el('button','Rename list',controls);rename.type='button';rename.onclick=()=>nameList(group);
+    const notice=el('div','',form);notice.className='mut';notice.setAttribute('role','status');
+    let manualDate=false;
+    function resetRow(){
+      current=null;text.value='';save.textContent='Add';manualDate=false;when.value=iso(new Date());
+    }
+    resetRow();
+    when.oninput=()=>{manualDate=true};
+    text.oninput=()=>{
+      if(!manualDate&&!current)when.value=iso(findDate(text.value)||new Date());
     };
-    del.onclick=async()=>{
-      if(!confirm('Delete this list item?'))return;
-      del.disabled=true;
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(!text.value.trim()||save.disabled)return;
+      const item={id:current?.id||uuid(),kind:'list',list_id:group.id,
+        made:current?.made??Date.now(),date:when.value||iso(new Date()),text:text.value.trim()};
+      for(const control of card.querySelectorAll('button,input'))control.disabled=true;
+      notice.textContent='Saving…';
       try{
-        await remove(item.id);
-        items=items.filter(i=>i.id!==item.id);
-        const form=$(item.date?'datedForm':'plainForm');
-        if(form.dataset.edit===item.id)clearItem(form);
-        drawLists();listStatus('Item deleted.');
-      }catch{del.disabled=false;listStatus('Could not delete. Try again.')}
+        await saveItem(item);
+        items=items.filter(i=>i.id!==item.id).concat(item);
+        drawLists(group.id);
+      }catch{
+        for(const control of card.querySelectorAll('button,input'))control.disabled=false;
+        notice.textContent='Not saved. Try again.';
+      }
     };
+    requestAnimationFrame(()=>{if(text.isConnected)text.focus()});
   }
 }
-function clearItem(form){
-  form.reset();delete form.dataset.edit;
-  form.querySelector('button').textContent='Add';
-  if(form.id==='datedForm')setToday();
-}
-function setToday(){
-  $('itemDate').value=iso(new Date());
-  delete $('itemDate').dataset.manual;
-}
-setToday();
-$('itemDate').oninput=()=>{$('itemDate').dataset.manual='yes'};
-$('datedText').oninput=()=>{
-  if(!$('itemDate').dataset.manual&&!$('datedForm').dataset.edit)
-    $('itemDate').value=iso(findDate($('datedText').value)||new Date());
-};
-for(const prefix of ['dated','plain']){
-  const form=$(prefix+'Form'),input=$(prefix+'Text');
-  form.onsubmit=async e=>{
-    e.preventDefault();
-    const text=input.value.trim();
-    if(!text||input.disabled)return;
-    const prev=items.find(i=>i.id===form.dataset.edit);
-    if(prefix==='dated'&&!prev&&!$('itemDate').dataset.manual)$('itemDate').value=iso(findDate(text)||new Date());
-    const date=prefix==='dated'?$('itemDate').value||iso(new Date()):null;
-    const item={id:prev?.id||uuid(),kind:'list',made:prev?.made??Date.now(),text,date};
-    for(const control of form.elements)control.disabled=true;
-    listStatus('Saving…');
-    try{
-      await saveItem(item);
-      items=items.filter(i=>i.id!==item.id).concat(item);
-      clearItem(form);drawLists();listStatus('Saved to private cloud ✓');
-    }catch{listStatus('Not saved. Try again.')}
-    finally{for(const control of form.elements)control.disabled=false}
-  };
-}
 
+const photoDay=n=>n.photo_date||n.date;
+let selectedPhoto;
+function editPhoto(n){
+  selectedPhoto=n;
+  $('photoTitle').value=n.photo_title||'';
+  $('photoSubtitle').value=n.photo_subtitle||'';
+  $('photoDate').value=photoDay(n);
+  $('photoError').textContent='';
+  $('photoDialog').showModal();
+}
+$('cancelPhoto').onclick=()=>$('photoDialog').close();
+$('photoForm').onsubmit=async e=>{
+  e.preventDefault();
+  const n=selectedPhoto;
+  const fields={photo_title:$('photoTitle').value.trim()||null,
+    photo_subtitle:$('photoSubtitle').value.trim()||null,photo_date:$('photoDate').value};
+  $('savePhoto').disabled=true;
+  try{
+    const [updated]=await request(table+'?kind=eq.note&id=eq.'+encodeURIComponent(n.id)+'&photo=eq.'+encodeURIComponent(n.photo),'PATCH',fields);
+    if(!updated)throw Error();
+    notes=notes.map(row=>row.id===n.id?updated:row);
+    $('photoDialog').close();drawGallery();photoStatus('Photo details saved.');
+  }catch{$('photoError').textContent='Could not update this photo. Please try again.'}
+  finally{$('savePhoto').disabled=false}
+};
 const photoStatus=message=>$('photoStatus').textContent=message;
 const previews=new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting){
@@ -381,7 +450,7 @@ const previews=new IntersectionObserver(entries=>{
 function drawGallery(){
   previews.disconnect();
   const gallery=$('gallery');gallery.replaceChildren();
-  const photos=notes.filter(n=>n.photo).sort((a,b)=>b.date.localeCompare(a.date)||b.made-a.made);
+  const photos=notes.filter(n=>n.photo).sort((a,b)=>photoDay(b).localeCompare(photoDay(a))||b.made-a.made);
   if(!photos.length)el('p','No photos yet.',gallery);
   for(const n of photos){
     const card=el('figure','',gallery);
@@ -392,7 +461,7 @@ function drawGallery(){
       try{
         const blob=await request('/storage/v1/object/authenticated/diary-photos/'+path(n.photo));
         if(!button.isConnected)return;
-        const img=new Image();img.alt='Photo from '+nice(n.date);
+        const img=new Image();img.alt=n.photo_title||'Photo from '+nice(photoDay(n));
         const url=URL.createObjectURL(blob);img.src=url;
         try{await img.decode()}finally{URL.revokeObjectURL(url)}
         button.replaceChildren(img);
@@ -404,7 +473,11 @@ function drawGallery(){
       finally{button.disabled=false}
     };
     previews.observe(button);
-    el('figcaption',nice(n.date),card);
+    const caption=el('figcaption','',card);
+    if(n.photo_title)el('strong',n.photo_title,caption);
+    if(n.photo_subtitle)el('span',n.photo_subtitle,caption);
+    el('time',nice(photoDay(n)),caption).dateTime=photoDay(n);
+    el('button','Edit details',card).onclick=()=>editPhoto(n);
     if(n.text){
       el('small','Attached to note',card).className='mut';
     }else{
@@ -445,9 +518,10 @@ function showPage(){
   document.title=target?target.textContent+' · My Diary':'My Diary';
   if(page==='photos')drawGallery();
   else if(previous==='photos'){
-    $('viewer').close();
+    $('viewer').close();$('photoDialog').close();
     previews.disconnect();$('gallery').replaceChildren();
   }
+  if(previous==='lists')$('nameDialog').close();
   if(previous==='notes'&&page!=='notes'){
     flush().then(saved=>{
       if(!saved&&currentPage!=='notes')alert('Your note is still open in Notes. Return there to retry saving.');
@@ -476,6 +550,11 @@ for(const [id,button] of [['galleryFiles','uploadPhotos'],['galleryCamera','take
   $(id).onchange=async()=>{
     const files=Array.from($(id).files);$(id).value='';
     if(!files.length)return;
+    if(!$('uploadDate').reportValidity())return;
+    const details={photo_title:$('uploadTitle').value.trim()||null,
+      photo_subtitle:$('uploadSubtitle').value.trim()||null,photo_date:$('uploadDate').value||iso(new Date())};
+    const inputs=document.querySelectorAll('#uploadDetails input');
+    for(const field of inputs)field.disabled=true;
     $('uploadPhotos').disabled=$('takePhoto').disabled=$('logout').disabled=true;
     let saved=0;
     for(const [i,file] of files.entries()){
@@ -483,12 +562,14 @@ for(const [id,button] of [['galleryFiles','uploadPhotos'],['galleryCamera','take
       const photo=uuid()+'.jpg';
       try{
         await request(bucket+path(photo),'POST',await shrink(file));
-        const item={id:uuid(),kind:'note',text:'',date:iso(new Date()),made:Date.now(),photo};
+        const item={id:uuid(),kind:'note',text:'',date:details.photo_date,made:Date.now(),photo,...details};
         await saveItem(item);
         notes.push(item);saved++;
       }catch{continue}
     }
     $('uploadPhotos').disabled=$('takePhoto').disabled=$('logout').disabled=false;
+    for(const field of inputs){field.disabled=false;if(saved===files.length)field.value=''}
+    if(saved===files.length)$('uploadDetails').open=false;
     photoStatus(saved===files.length?'Saved to private cloud ✓':saved+' of '+files.length+' saved. Check your connection and file format.');
     if(!$('photosPage').hidden)drawGallery();
   };
