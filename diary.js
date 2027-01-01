@@ -518,6 +518,9 @@ function drawGallery(){
   $('daily').setAttribute('aria-pressed',String(!grouped&&!stories));
   $('grouped').setAttribute('aria-pressed',String(grouped));
   const photos=notes.filter(n=>n.photo).sort((a,b)=>photoDay(b).localeCompare(photoDay(a))||b.made-a.made);
+  $('photoTitles').replaceChildren();
+  for(const title of new Set(photos.map(n=>n.photo_title?.trim()).filter(Boolean)))
+    el('option','',$('photoTitles')).value=title;
   $('groupNames').replaceChildren();
   for(const name of new Set(photos.map(n=>n.photo_group).filter(Boolean)))
     el('option','',$('groupNames')).value=name;
@@ -564,8 +567,28 @@ function drawGallery(){
     shown=photos.filter(n=>!album(n));
     if(shown.length)heading('Single photos');
   }
+  // Preserve newest-first order within each title and place unlabelled photos last.
+  const sections=new Map();
+  if(stories){
+    const untitled=[];
+    for(const photo of shown){
+      const title=photo.photo_title?.trim();
+      if(!title){untitled.push(photo);continue}
+      if(!sections.has(title))sections.set(title,[]);
+      sections.get(title).push(photo);
+    }
+    if(untitled.length)sections.set(null,untitled);
+  }else sections.set(null,shown);
   let day;
-  for(const n of shown){
+  for(const [title,entries] of sections){
+    if(stories){
+      const header=el('h3','',gallery);header.className='storyTitle';
+      el('span',title||'Untitled photos',header);
+      el('small',entries.length+(entries.length===1?' photo':' photos'),header);
+    }
+    for(const n of entries)drawPhoto(n);
+  }
+  function drawPhoto(n){
     if(!stories&&(!grouped||albumKey)&&day!==photoDay(n)){day=photoDay(n);heading(nice(day))}
     const card=el('figure','',gallery);
     const button=el('button','Loading…',card);button.className='preview';
@@ -593,7 +616,7 @@ function drawGallery(){
       button.setAttribute('aria-label','Enlarge '+(n.photo_title||photoRange(n)));
     }
     if(n.photo_group)el('small',n.photo_group,caption).className='mut';
-    if(n.photo_title)el('strong',n.photo_title,caption);
+    if(!stories&&n.photo_title)el('strong',n.photo_title,caption);
     if(n.photo_subtitle)el('span',n.photo_subtitle,caption);
     if(stories){
       if(n.photo_story){
@@ -608,7 +631,7 @@ function drawGallery(){
         };
       }
       el('button',n.photo_story?'✎ Edit story':'✎ Add story',caption).onclick=()=>editPhoto(n);
-      continue;
+      return;
     }
     el('time',photoRange(n),caption).dateTime=photoDay(n);
     el('button','Edit details',card).onclick=()=>editPhoto(n);
@@ -891,6 +914,7 @@ function showPlanner(){
   $('planner').hidden=false;
   $('taskSlot').append($('todoPage'));$('todoPage').hidden=false;
   $('gallery').replaceChildren();previews.disconnect();
+  $('photoTitles').replaceChildren();$('groupNames').replaceChildren();
   selectedDay=null;drawTodos();currentPage='planner';
   if(location.hash)history.replaceState(null,'',location.pathname);
   scrollTo(0,0);

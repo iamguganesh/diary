@@ -158,6 +158,20 @@ assert.equal(await p.locator('#gallery time').last().getAttribute('datetime'),'2
 await p.click('#stories');
 assert.equal(await p.locator('#gallery figure').count(),2);
 assert.equal(await p.innerText('#gallery figcaption p'),'Coffee before the train.');
+const headings=p.locator('.storyTitle span');
+assert.deepEqual(await headings.allTextContents(),['Coffee','Holiday']);
+assert.deepEqual(await p.locator('#photoTitles option').evaluateAll(opts=>opts.map(o=>o.value)),['Coffee','Holiday']);
+async function renameSecond(title){
+ await p.locator('#gallery figure').nth(1).locator('figcaption button').last().click();
+ await p.fill('#photoTitle',title);await p.click('#savePhoto');
+ await p.waitForSelector('#photoDialog',{state:'hidden'});
+}
+await renameSecond('Coffee');
+assert.deepEqual(await headings.allTextContents(),['Coffee']);
+assert.equal(await p.innerText('.storyTitle small'),'2 photos');
+await renameSecond('');
+assert.deepEqual(await headings.allTextContents(),['Coffee','Untitled photos']);
+await renameSecond('Holiday');
 await p.click('button:text("Add story")');
 const memory='We hiked up the hill.\n'+ 'The valley was covered in mist. '.repeat(18).trim();
 await p.fill('#photoStory',memory);await p.click('#savePhoto');
