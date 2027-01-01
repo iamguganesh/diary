@@ -480,6 +480,7 @@ $('photoForm').onsubmit=async e=>{
   const fields={photo_group:$('photoGroup').value.trim()||null,photo_title:$('photoTitle').value.trim()||null,
     photo_story:$('photoStory').value.trim()||null,
       photo_subtitle:$('photoSubtitle').value.trim()||null,photo_date:$('photoDate').value,photo_end_date:$('photoDateEnd').value||null};
+  fields.photo_ungrouped=!!n.photo_ungrouped&&!fields.photo_group&&fields.photo_date===photoDay(n)&&fields.photo_end_date===(photoEnd(n)||null);
   $('savePhoto').disabled=true;
   try{
     const [updated]=await request(table+'?kind=eq.note&id=eq.'+encodeURIComponent(n.id)+'&photo=eq.'+encodeURIComponent(n.photo),'PATCH',fields);
@@ -500,10 +501,103 @@ let grouped=false,stories=false,albumKey=null;
 function album(n){
   const name=n.photo_group?.trim();
   if(name)return 'name:'+name;
+  if(n.photo_ungrouped)return null;
   const end=photoEnd(n);
   return end&&end!==photoDay(n)?'dates:'+photoDay(n)+'/'+end:null;
 }
+let selecting=false,groupBusy=false;
+const chosen=new Set();
+function stopSelecting(){
+  selecting=false;chosen.clear();$('targetGroup').value='';
+  $('groupPicker').hidden=true;
+}
+$('startGroup').onclick=()=>{
+  $('uploadDetails').open=true;
+  $('uploadGroup').focus();
+};
+$('groupExisting').onclick=()=>{
+  selecting=true;chosen.clear();albumKey=null;
+  $('groupPicker').hidden=false;drawGallery();$('targetGroup').focus();
+};
+$('cancelGroup').onclick=()=>{stopSelecting();drawGallery()};
+function countSelected(){
+  $('assignGroup').textContent='Group selected ('+chosen.size+')';
+  $('assignGroup').disabled=!chosen.size;
+}
+$('groupPicker').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('targetGroup').value.trim();
+  if(!name){$('targetGroup').focus();return}
+  const entries=notes.filter(n=>n.photo&&chosen.has(n.id));
+  if(entries.some(n=>album(n)&&album(n)!=='name:'+name)&&
+    !confirm('Move the selected photos out of their previous groups and into “'+name+'”?'))return;
+  changeGroup('assign',entries,name);
+};
+function albumActions(parent,entries){
+  const first=entries[0],name=first.photo_group||photoRange(first);
+  const count=entries.length,attached=entries.filter(n=>n.text).length;
+  const actions=el('div','',parent);actions.className='groupRow row albumActions';
+  const add=el('button','Add to group',actions);
+  add.onclick=()=>{
+    const named=!!first.photo_group;
+    $('uploadDetails').open=true;
+    $('uploadGroup').value=first.photo_group||'';
+    if(!named){
+      $('uploadDate').value=photoDay(first);$('uploadDateEnd').value=photoEnd(first);syncUpload();
+    }
+    $('uploadDetails').scrollIntoView({block:'start'});
+    $('uploadGroup').focus({preventScroll:true});
+    photoStatus('Group selected. Check the details, then tap Add photos to choose one or more.');
+  };
+  const split=el('button','Ungroup',actions);
+  split.onclick=()=>{
+    if(confirm('Ungroup “'+name+'”? Keep all '+count+' photos, dates, stories and notes.'))
+      changeGroup('ungroup',entries);
+  };
+  if(count===attached)return;
+  const total=count-attached;
+  const del=el('button','Delete group ('+total+')',actions);del.className='deleteGroup';
+  del.onclick=()=>{
+    const kept=attached?'\n'+attached+' attached to notes will be kept outside the group.':'';
+    if(confirm('Delete “'+name+'”?\nPermanently delete '+total+' photo'+(total===1?'':'s')+' and associated photo stories from every view.'+kept+'\nThis cannot be undone.'))
+      changeGroup('delete',entries);
+  };
+}
+async function changeGroup(operation,entries,name=null){
+  if(!entries.length||groupBusy||!unlockKey||closing)return;
+  if(pendingWrites||$('logout').disabled||cur.dirty){
+    photoStatus('Wait for changes to finish saving, then try again.');return;
+  }
+  const members=entries.map(n=>({id:n.id,photo:n.photo,attached:!!n.text,name:n.photo_group??null,
+    start:photoDay(n),finish:photoEnd(n)??null,loose:!!n.photo_ungrouped}));
+  groupBusy=true;pendingWrites++;
+  $('photosPage').inert=true;$('logout').disabled=true;
+  photoStatus('Updating group…');
+  try{
+    const result=await request('/rest/v1/rpc/change_photo_group','POST',{operation,members,group_name:name});
+    const ids=new Set(entries.map(n=>n.id));
+    const removed=new Set(operation==='delete'?entries.filter(n=>!n.text).map(n=>n.id):[]);
+    notes=notes.filter(n=>!removed.has(n.id)).map(n=>ids.has(n.id)?
+      {...n,photo_group:name,photo_ungrouped:operation!=='assign'}:n);
+    if(removed.has(cur.id)){clearTimeout(timer);reset()}
+    stopSelecting();albumKey=name?'name:'+name:null;
+    let message=operation==='assign'?'Photos grouped.':operation==='ungroup'?'Ungrouped. All photos kept.':'Group deleted. Photos removed: '+removed.size+'.';
+    for(let i=0;i<result.files.length;i+=100){
+      const prefixes=result.files.slice(i,i+100).map(path);
+      try{await request('/storage/v1/object/diary-photos','DELETE',{prefixes})}
+      catch{message='Group removed from Diary. Some files may still be in cloud storage.'}
+    }
+    if(!closing&&unlockKey){render();photoStatus(message)}
+  }catch{
+    photoStatus('Could not confirm the group change. Reopen Diary to check before trying again.');
+  }finally{
+    groupBusy=false;pendingWrites--;
+    $('photosPage').inert=false;$('logout').disabled=false;
+    if(unlockKey&&!closing&&currentPage==='photos')drawGallery();
+  }
+}
 function photoMode(mode){
+  stopSelecting();
   stories=mode==='stories';grouped=mode===true;albumKey=null;drawGallery();
 }
 $('daily').onclick=()=>photoMode(false);
@@ -535,11 +629,17 @@ function drawGallery(){
   const heading=text=>{el('h3',text,gallery).className='groupRow'};
   let shown=photos;
   if(grouped&&albumKey&&!albums.has(albumKey))albumKey=null;
-  if(grouped&&albumKey){
+  $('groupTools').hidden=!grouped||selecting||!!albumKey;
+  $('groupExisting').disabled=!photos.length;
+  if(selecting){
+    countSelected();
+    heading('Select photos from any group');
+  }else if(grouped&&albumKey){
     const back=el('button','← All groups',gallery);back.className='groupRow';
     back.onclick=()=>photoMode(true);
     shown=albums.get(albumKey);
     heading(shown[0].photo_group||photoRange(shown[0]));
+    albumActions(gallery,shown);
   }else if(grouped){
     for(const [key,members] of albums){
       const first=members[0];
@@ -634,6 +734,13 @@ function drawGallery(){
       return;
     }
     el('time',photoRange(n),caption).dateTime=photoDay(n);
+    if(selecting){
+      const label=el('label','',card);label.className='pickPhoto';
+      const box=el('input','',label);box.type='checkbox';box.checked=chosen.has(n.id);
+      el('span','Select',label);
+      box.onchange=()=>{if(box.checked)chosen.add(n.id);else chosen.delete(n.id);countSelected()};
+      return;
+    }
     el('button','Edit details',card).onclick=()=>editPhoto(n);
     if(n.text){
       el('small','Attached to note',card).className='mut';
@@ -734,7 +841,8 @@ for(const [id,button] of [['galleryFiles','uploadPhotos'],['galleryCamera','take
     for(const field of inputs){field.disabled=false;if(saved===files.length)field.value=''}
     if(saved===files.length){syncUpload();$('uploadDetails').open=false}
     photoStatus(saved===files.length?'Saved to private cloud ✓':saved+' of '+files.length+' saved. Check your connection and file format.');
-    if(!$('photosPage').hidden)drawGallery();
+    if(saved&&grouped&&!selecting)albumKey=album(details);
+    if(!$('photosPage').hidden&&!closing&&unlockKey)drawGallery();
   };
 }
 
@@ -913,7 +1021,7 @@ function showPlanner(){
   $('heading').textContent=document.title='Planner';
   $('planner').hidden=false;
   $('taskSlot').append($('todoPage'));$('todoPage').hidden=false;
-  $('gallery').replaceChildren();previews.disconnect();
+  stopSelecting();$('gallery').replaceChildren();previews.disconnect();
   $('photoTitles').replaceChildren();$('groupNames').replaceChildren();
   selectedDay=null;drawTodos();currentPage='planner';
   if(location.hash)history.replaceState(null,'',location.pathname);

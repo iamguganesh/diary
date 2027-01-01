@@ -15,3 +15,6 @@ Open companion in Android Studio with SDK 35, JDK 17 and Gradle 8.11.1. Keep sig
 
 ## Health Dashboard
 Unlock Diary and open Health Dashboard. Activity & pairing manages the existing Diary Sync connection. The dashboard uses only synced steps, distance and active calories. The 1, 7 and 30 day charts end on the selected date. Earlier manual health logs and goals are retained in storage and are no longer loaded or displayed.
+
+## Group actions
+Grouped supports multi-file upload, assignment of saved photos to a named group, and group removal. The change_photo_group RPC checks the current photo, dates, group and attachment state against the confirmed selection in one transaction. Ungrouping preserves date ranges. Group deletion ungroups note attachments and removes standalone photos and their stories. Storage cleanup uses the returned unreferenced filenames in batches after the transaction. If cleanup fails, the app reports that storage files may remain.

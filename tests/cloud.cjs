@@ -16,6 +16,17 @@ await p.route(endpoint+'/**',r=>{
  if(q.includes('/token'))return r.fulfill({json:{user:{id:'abc',email:'sample@example.org'},access_token:'test',refresh_token:'mock-refresh',expires_at:Date.now()/1000+7200}});
  assert.equal(req.headers().authorization,'Bearer test');
  if(q.includes('/rpc/unlock_diary'))return r.fulfill({json:'test-grant'});
+ if(q.includes('/rpc/change_photo_group')){
+   assert.equal(req.headers()['x-diary-unlock'],'test-grant');
+   const {members,operation,group_name}=req.postDataJSON(),files=[];
+   for(const member of members){
+     const item=rows.get(member.id);
+     assert.equal(item.photo,member.photo);
+     if(operation==='delete'&&!item.text){files.push(item.photo);rows.delete(item.id)}
+     else {item.photo_group=group_name;item.photo_ungrouped=operation!=='assign'}
+   }
+   return r.fulfill({json:{files}});
+ }
  if(q.includes('/rest/')){
  if(m==='POST'){const item=req.postDataJSON();rows.set(item.id,item)}
  if(m==='PATCH'){
@@ -86,7 +97,8 @@ await p.fill('#chatText','New text');await p.click('#saveChat');
 await p.waitForSelector('#chatList details:not([open])');
 await p.click('#chatList summary');await p.waitForSelector('#chatList details p');
 assert.equal(await p.innerText('#chatList details p'),'New text');
-p.on('dialog',d=>d.accept());
+let cancelDelete=false;
+p.on('dialog',d=>cancelDelete?d.dismiss():d.accept());
 await p.getByText('Delete chat',{exact:true}).click();
 await p.waitForSelector('#chatList details',{state:'detached'});
 await home();await openPage('notes');
@@ -218,6 +230,23 @@ await p.getByText('Delete photo',{exact:true}).first().click();
 await p.locator('figure').nth(1).waitFor({state:'detached'});
 await p.getByText('Delete photo',{exact:true}).click();
 await p.waitForSelector('#gallery figure',{state:'detached'});
+await p.click('#grouped');await p.click('#startGroup');await p.fill('#uploadGroup','Trip');
+await p.setInputFiles('#galleryFiles',['icon-192.png','icon-512.png']);
+await p.waitForSelector('.deleteGroup');assert.equal(await p.locator('figure').count(),2);
+await p.click('button:text-is("Add to group")');
+assert.equal(await p.inputValue('#uploadGroup'),'Trip');
+await p.setInputFiles('#galleryFiles','icon-192.png');
+await p.waitForSelector('.deleteGroup:text("3")');
+await p.click('button:text-is("Ungroup")');await p.waitForSelector('#groupExisting');
+assert.equal(await p.locator('figure').count(),3);
+await p.click('#groupExisting');await p.fill('#targetGroup','Weekend');
+await p.locator('.pickPhoto input').nth(0).check();await p.locator('.pickPhoto input').nth(1).check();
+await p.click('#assignGroup');await p.waitForSelector('.deleteGroup:text("2")');
+cancelDelete=true;await p.click('.deleteGroup');assert.equal(await p.locator('figure').count(),2);
+cancelDelete=false;await p.click('.deleteGroup');await p.waitForSelector('#groupExisting');
+assert.equal(await p.locator('figure').count(),1);
+assert.equal(photos.size,1);
+await p.getByText('Delete photo',{exact:true}).click();await p.waitForSelector('#gallery figure',{state:'detached'});
 await home();await openPage('notes');
 await p.fill('#text','Draft via back');
 await p.goBack();await p.waitForSelector('#homePage');
