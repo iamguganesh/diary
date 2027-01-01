@@ -9,3 +9,6 @@ Before each future deployment, run `node release.cjs` once and include the updat
 ## Daily tools
 The planner_entries table stores each account's daily tools. Expenses, health and blood pressure also require the diary unlock header. Reminder dates use device local time. The banner appears in the open planner. An optional calendar file contains the reminder text and an alarm for the event time. Calendar apps control alert delivery and any later changes to imported events.
 Run node tests/tools.cjs for the mobile planner tests with a simulated backend.
+
+## Diary Sync
+Open companion in Android Studio with SDK 35, JDK 17 and Gradle 8.11.1. Keep signing material outside this repository. Health Connect 1.1.0 reads seven local calendar days on launch or Sync now. The optional hourly job requires supported background access and can be delayed by Android or lost on reboot. No raw samples, routes or diary login are needed. The locked diary's Activity screen issues a random write-only credential. Copy it privately and use Disconnect to revoke it. Generating a new code replaces the previous one. Sync replaces imported daily totals including missing metrics, leaving manual entries alone. Disconnect before deleting recent dates to prevent reimport.

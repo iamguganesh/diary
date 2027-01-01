@@ -13,6 +13,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    const req=r.request(),url=new URL(req.url()),path=url.pathname;
    if(path.includes('/token'))return r.fulfill({json:{user:{id:'test'},access_token:'test',refresh_token:'demo',expires_at:Date.now()/1000+3600}});
    if(path.includes('/unlock_diary'))return r.fulfill({json:'grant'});
+   if(path.includes('/activity_settings')){
+     assert.equal(req.headers()['x-diary-unlock'],'grant');
+     const {action}=req.postDataJSON();
+     return r.fulfill({json:{goal:action==='read'?null:6000,code:action==='pair'?'private-test-code':null,
+       days:action==='read'?[]:[{day:new Date().toISOString().slice(0,10),steps:6532,meters:4210,kcal:185,synced:new Date().toISOString()}]}});
+   }
    if(!path.includes('/planner_entries'))return r.fulfill({json:[]});
    const id=url.searchParams.get('id')?.slice(3),k=url.searchParams.get('kind')?.slice(3)||req.postDataJSON().kind;
    if(['health','pressure','expense'].includes(k))assert.equal(req.headers()['x-diary-unlock'],'grant');
@@ -35,6 +41,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    if(k==='health'){
      await p.reload();await p.waitForSelector('#dueNow');
      await p.evaluate(()=>promptUnlock());await p.fill('#passcode','demo');await p.click('#unlock');
+     await p.click('[data-tool=activity]');
+     await p.click('button:text("Pair phone")');
+     await p.waitForSelector('button:text("Copy code")');
+     assert.equal(await p.inputValue('#toolForm input'),'private-test-code');
+     await p.click('button:text("30 days")');
+     assert.match(await p.innerText('#records'),/4[.]21 km · 185 active kcal/);
+     await close();await p.waitForSelector('#toolForm input',{state:'detached'});
    }
    await open(k);
    if(k==='health')await p.fill('[name=steps]','4600');

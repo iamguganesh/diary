@@ -10,10 +10,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Planner</title>
-<meta name="diary-release" content="5">
+<meta name="diary-release" content="6">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://jbyzyqpyvclloeqbzzkv.supabase.co; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<script src="./install.js?v=5"></script>
+<script src="./install.js?v=6"></script>
 <style>
 #installBox{max-width:24rem;margin:0 auto}
 #install{width:100%;background:var(--paper);color:var(--acc);font-weight:600;min-height:48px}
@@ -142,7 +142,6 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 .toolGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin:1rem 0}
 .toolGrid button{display:flex;align-items:center;gap:.55rem;text-align:left;border-radius:13px;padding:.7rem;font-size:.98rem;line-height:1.2;min-height:62px}
 .toolGrid svg{flex:none;width:34px;height:34px;padding:6px;border-radius:11px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
-#wellness [data-tool="expense"]{grid-column:1/-1}
 #homePage[hidden]+#wellness,.sealed #wellness{display:none}
 #dailyTool{width:min(95vw,32rem);max-height:90dvh;background:var(--bg);padding:1rem;overscroll-behavior:contain}
 #dailyTool h3{margin:0}
@@ -330,8 +329,8 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 <button type="button" id="checkUpdate">Check for updates</button>
 </footer>
 </main>
-<script src="./diary.js?v=5" defer></script>
-<script src="./tools.js?v=5" defer></script>
-<script src="./updates.js?v=5" defer></script>
+<script src="./diary.js?v=6" defer></script>
+<script src="./tools.js?v=6" defer></script>
+<script src="./updates.js?v=6" defer></script>
 </body>
 </html>

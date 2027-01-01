@@ -5,7 +5,7 @@
   const now=()=>today()+'T'+pad(new Date().getHours())+':'+pad(new Date().getMinutes());
   const days=date=>(Date.parse(date)-Date.parse(today()))/86400000;
   const when=v=>new Date(v).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
-  const privateKind=k=>['pressure','health','expense'].includes(k);
+  const privateKind=k=>['pressure','health','expense','activity'].includes(k);
   const date=['date','Date','date'], time=['at','Date and time','datetime-local'];
   const note=['note','Notes (optional)','textarea',true];
   const config={
@@ -26,6 +26,8 @@
     expense:['Expenses','M20 8H5a2 2 0 0 1 0-4H18V8M3 6V18a2 2 0 0 0 2 2H21V8ZM21 12H15V16H21',
       [date,['amount','Amount (₹)','number'],['category','Category'],['note','What was it for? (optional)','text',true]],
       'Select a date to see spending for that day and month.'],
+    activity:['Activity','M2 12H6L10 4L14 20L18 12H22',[],
+      'Health Connect · Daily totals are separate from manual health entries. A check mark means you reached your step goal.'],
     health:['Health tracker','M12 21L3 12C-2 4 8 0 12 6C16 0 26 4 21 12ZM5 12H9L11 9L14 15L16 12H19',
       [date,['sleep','Sleep (hours)','number',true],['steps','Steps','number',true],['weight','Weight (kg)','number',true],note],
       'Record any measurements or how you felt. Only visible after unlocking.'],
@@ -43,7 +45,7 @@
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
     const line=document.createElementNS(svg.namespaceURI,'path');line.setAttribute('d',path);svg.append(line);
-    const hue=[209,231,28,271,151,184,39,162,338,355][i];
+    const hue=[209,231,28,271,151,184,39,162,219,338,355][i];
     svg.style.background='hsl('+hue+' 85% 93%)';svg.style.color='hsl('+hue+' 65% 32%)';b.prepend(svg);
   });
 
@@ -61,12 +63,76 @@
   }
   dialog.onclose=clear;
   let dirty=false;
-  form.oninput=()=>{dirty=true};
+  form.oninput=()=>{if(kind!=='activity')dirty=true};
   const canClose=()=>!busy&&(!dirty||confirm('Discard unsaved changes?'));
   dialog.oncancel=e=>{if(!canClose())e.preventDefault()};
   $('closeTool').onclick=()=>{if(canClose())dialog.close()};
   function disable(value){
     busy=value;for(const b of dialog.querySelectorAll('input,textarea,button'))b.disabled=value;
+  }
+  async function activity(action='read',args={}){
+    const v=version;
+    disable(true);status.textContent='Connecting…';
+    try{
+      const result=await request('/rest/v1/rpc/activity_settings','POST',{action,...args});
+      if(v!==version||!dialog.open||!unlockKey||closing)return;
+      status.textContent='';
+      const {goal,code,days}=result;
+      form.replaceChildren();list.replaceChildren();
+      if(code){
+        el('p','Paste this private code into Diary Sync. Anyone with it can send activity to this account. It disappears when you close this view.',form);
+        const field=el('input','',form);field.readOnly=true;field.value=code;field.setAttribute('aria-label','Device code');
+        button(form,'Copy code',async()=>{
+          try{await navigator.clipboard.writeText(code);status.textContent='Copied. Open Diary Sync.'}
+          catch{field.select();status.textContent='Select and copy the code.'}
+        }).className='primary';
+      }else if(goal){
+        const field=el('input','',el('label','Daily step goal',form));
+        field.type='number';field.min=1;field.max=200000;field.required=true;field.value=goal;
+        button(form,'Save goal',()=>{if(field.reportValidity())activity('goal',{target:Number(field.value)})});
+      }else el('p','Install Diary Sync, then pair your phone to send the last seven days of available activity.',form);
+      const bar=el('div','',form);bar.className='controls';
+      button(bar,goal?'New code':'Pair phone',()=>{
+        if(!goal||confirm('Replace your current phone code?'))activity('pair');
+      });
+      if(goal){
+        button(bar,'Refresh',()=>activity());
+        button(bar,'Disconnect',()=>{if(confirm('Revoke the phone code? Existing days will be kept.'))activity('disconnect')});
+      }
+      if(!days.length){el('p','No synced days yet.',list);return}
+      const latest=days.reduce((a,b)=>a.synced>b.synced?a:b);
+      el('p','Last sync · '+when(latest.synced),list).className='mut';
+      const tabs=el('div','',list);tabs.className='controls';
+      const chart=el('article','',list);
+      function plot(count){
+        chart.replaceChildren();
+        const shown=days.filter(d=>daysSince(d.day)>=0&&daysSince(d.day)<count);
+        const total=shown.reduce((n,d)=>n+(d.steps||0),0);
+        el('p',total.toLocaleString()+' steps · '+count+' days',chart).className='value';
+        el('p',shown.filter(d=>d.steps!=null).length+' days with step data',chart).className='mut';
+        const max=Math.max(1,goal||0,...shown.map(d=>d.steps||0));
+        for(const d of shown){
+          const line=el('p',d.day.slice(5)+' · '+(d.steps==null?'No steps reported':d.steps.toLocaleString()+(goal&&d.steps>=goal?' ✓':'')),chart);
+          if(d.steps!=null){
+            const meter=el('progress','',chart);meter.max=max;meter.value=d.steps;
+            meter.style.width='100%';meter.setAttribute('aria-label',line.textContent);
+          }
+        }
+      }
+      const daysSince=day=>(Date.parse(today())-Date.parse(day))/86400000;
+      for(const count of [7,30])button(tabs,count+' days',()=>plot(count));
+      plot(7);
+      for(const d of days){
+        const card=el('article','',list);
+        el('strong',nice(d.day),card);
+        el('p',[d.steps!=null?d.steps.toLocaleString()+' steps':'',d.meters!=null?(d.meters/1000).toFixed(2)+' km':'',
+          d.kcal!=null?d.kcal+' active kcal':''].filter(Boolean).join(' · '),card);
+        button(card,'Delete day',()=>{
+          if(confirm('Delete this day from Diary? Recent days can return on the next sync unless disconnected.'))activity('delete',{remove_day:d.day});
+        });
+      }
+    }catch{if(v===version)status.textContent='Could not connect. Close and reopen Activity.'}
+    finally{if(v===version)disable(false)}
   }
   async function openTool(k){
     if(dialog.open||privateKind(k)&&(!unlockKey||closing))return;
@@ -74,6 +140,7 @@
     const v=version;
     $('toolTitle').textContent=config[k][0];$('toolHelp').textContent=config[k][3];
     status.textContent='Loading…';dialog.showModal();dialog.scrollTop=0;
+    if(k==='activity')return activity();
     try{
       const result=await read(k);
       if(v!==version||!dialog.open)return;
@@ -111,6 +178,7 @@
   }
   form.onsubmit=e=>{
     e.preventDefault();
+    if(kind==='activity')return;
     const data={...editing?.data};
     for(const [key,,,optional] of config[kind][2]){
       data[key]=form.elements[key].value.trim();
