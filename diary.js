@@ -467,16 +467,19 @@ function editPhoto(n){
   $('photoGroup').value=n.photo_group||'';
   $('photoTitle').value=n.photo_title||'';
   $('photoSubtitle').value=n.photo_subtitle||'';
+  $('photoStory').value=n.photo_story||'';
   $('photoDate').value=photoDay(n);$('photoDateEnd').value=photoEnd(n)||'';syncPhoto();
   $('photoError').textContent='';
   $('photoDialog').showModal();
+  if(stories)$('photoStory').focus();
 }
 $('cancelPhoto').onclick=()=>$('photoDialog').close();
 $('photoForm').onsubmit=async e=>{
   e.preventDefault();
   const n=selectedPhoto;
   const fields={photo_group:$('photoGroup').value.trim()||null,photo_title:$('photoTitle').value.trim()||null,
-    photo_subtitle:$('photoSubtitle').value.trim()||null,photo_date:$('photoDate').value,photo_end_date:$('photoDateEnd').value||null};
+    photo_story:$('photoStory').value.trim()||null,
+      photo_subtitle:$('photoSubtitle').value.trim()||null,photo_date:$('photoDate').value,photo_end_date:$('photoDateEnd').value||null};
   $('savePhoto').disabled=true;
   try{
     const [updated]=await request(table+'?kind=eq.note&id=eq.'+encodeURIComponent(n.id)+'&photo=eq.'+encodeURIComponent(n.photo),'PATCH',fields);
@@ -493,7 +496,7 @@ const previews=new IntersectionObserver(entries=>{
     entry.target.loadImage();
   }
 },{rootMargin:'160px'});
-let grouped=false,albumKey=null;
+let grouped=false,stories=false,albumKey=null;
 function album(n){
   const name=n.photo_group?.trim();
   if(name)return 'name:'+name;
@@ -501,14 +504,18 @@ function album(n){
   return end&&end!==photoDay(n)?'dates:'+photoDay(n)+'/'+end:null;
 }
 function photoMode(mode){
-  grouped=mode;albumKey=null;drawGallery();
+  stories=mode==='stories';grouped=mode===true;albumKey=null;drawGallery();
 }
 $('daily').onclick=()=>photoMode(false);
+$('stories').onclick=()=>photoMode('stories');
 $('grouped').onclick=()=>photoMode(true);
 function drawGallery(){
   previews.disconnect();
   const gallery=$('gallery');gallery.replaceChildren();
-  $('daily').setAttribute('aria-pressed',String(!grouped));
+  gallery.classList.toggle('stories',stories);
+  $('storyHelp').hidden=!stories;$('groupHelp').hidden=stories;
+  $('stories').setAttribute('aria-pressed',String(stories));
+  $('daily').setAttribute('aria-pressed',String(!grouped&&!stories));
   $('grouped').setAttribute('aria-pressed',String(grouped));
   const photos=notes.filter(n=>n.photo).sort((a,b)=>photoDay(b).localeCompare(photoDay(a))||b.made-a.made);
   $('groupNames').replaceChildren();
@@ -559,7 +566,7 @@ function drawGallery(){
   }
   let day;
   for(const n of shown){
-    if((!grouped||albumKey)&&day!==photoDay(n)){day=photoDay(n);heading(nice(day))}
+    if(!stories&&(!grouped||albumKey)&&day!==photoDay(n)){day=photoDay(n);heading(nice(day))}
     const card=el('figure','',gallery);
     const button=el('button','Loading…',card);button.className='preview';
     button.disabled=true;
@@ -581,9 +588,28 @@ function drawGallery(){
     };
     previews.observe(button);
     const caption=el('figcaption','',card);
+    if(stories){
+      el('time',photoRange(n),caption).dateTime=photoDay(n);
+      button.setAttribute('aria-label','Enlarge '+(n.photo_title||photoRange(n)));
+    }
     if(n.photo_group)el('small',n.photo_group,caption).className='mut';
     if(n.photo_title)el('strong',n.photo_title,caption);
     if(n.photo_subtitle)el('span',n.photo_subtitle,caption);
+    if(stories){
+      if(n.photo_story){
+        const text=el('p',n.photo_story,caption);text.className='shortStory';
+        const more=el('button','Read more',caption);more.className='moreStory';more.hidden=true;
+        more.setAttribute('aria-expanded','false');
+        requestAnimationFrame(()=>{more.hidden=text.scrollHeight<=text.clientHeight+1});
+        more.onclick=()=>{
+          const short=text.classList.toggle('shortStory');
+          more.textContent=short?'Read more':'Show less';
+          more.setAttribute('aria-expanded',String(!short));
+        };
+      }
+      el('button',n.photo_story?'✎ Edit story':'✎ Add story',caption).onclick=()=>editPhoto(n);
+      continue;
+    }
     el('time',photoRange(n),caption).dateTime=photoDay(n);
     el('button','Edit details',card).onclick=()=>editPhoto(n);
     if(n.text){
@@ -665,8 +691,9 @@ for(const [id,button] of [['galleryFiles','uploadPhotos'],['galleryCamera','take
       return;
     }
     const details={photo_group:$('uploadGroup').value.trim()||null,photo_title:$('uploadTitle').value.trim()||null,
+      photo_story:$('uploadStory').value.trim()||null,
       photo_subtitle:$('uploadSubtitle').value.trim()||null,photo_date:$('uploadDate').value||iso(new Date()),photo_end_date:$('uploadDateEnd').value||null};
-    const inputs=document.querySelectorAll('#uploadDetails input');
+    const inputs=document.querySelectorAll('#uploadDetails input, #uploadDetails textarea');
     for(const field of inputs)field.disabled=true;
     $('uploadPhotos').disabled=$('takePhoto').disabled=$('logout').disabled=true;
     let saved=0;

@@ -47,7 +47,7 @@
       if ($('task').value.trim()) return 'Add or clear your unfinished To-do first.';
       if (document.querySelector('.listCard input:not([type=date])')?.value.trim())
         return 'Save or clear the unfinished item in Lists first.';
-      if (Array.from(document.querySelectorAll('#uploadDetails input')).some(field=>field.value))
+      if (Array.from(document.querySelectorAll('#uploadDetails input, #uploadDetails textarea')).some(field=>field.value))
         return 'Finish your photo upload or clear its details first.';
     }
     return '';

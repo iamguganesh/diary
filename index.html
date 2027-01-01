@@ -10,10 +10,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Planner</title>
-<meta name="diary-release" content="8">
+<meta name="diary-release" content="9">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://jbyzyqpyvclloeqbzzkv.supabase.co; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<script src="./install.js?v=8"></script>
+<script src="./install.js?v=9"></script>
 <style>
 #installBox{max-width:24rem;margin:0 auto}
 #install{width:100%;background:var(--paper);color:var(--acc);font-weight:600;min-height:48px}
@@ -162,6 +162,21 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 #dailyTool summary{cursor:pointer;color:var(--acc);padding:.4rem 0}
 #trend p{margin-top:.5rem}
 #toolForm .controls{margin-bottom:.75rem}
+#photosPage .tabs button{flex:1 0 auto;padding:.55rem .25rem;font-size:.94rem;min-height:44px}
+#photosPage .tabs{flex-wrap:wrap;gap:.3rem}
+#gallery.stories{grid-template-columns:minmax(0,1fr);gap:1rem}
+.stories figure{display:grid;grid-template-columns:36% minmax(0,1fr);gap:.9rem;align-items:start;padding:.85rem;border-radius:16px}
+.stories .preview{aspect-ratio:4/5;border-radius:10px}
+.stories figcaption{margin:0;font-size:1rem;min-width:0}
+.stories time{font-size:.85rem;color:var(--acc);font-weight:bold;line-height:1.35;margin-bottom:.4rem}
+.stories strong{font-size:1.1rem;line-height:1.25}
+.stories figcaption span{font-size:.9rem;color:var(--mut)}
+.stories figcaption p{white-space:pre-wrap;margin:.45rem 0}
+.stories .shortStory{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.stories figcaption button{min-height:42px;color:var(--acc);padding:.4rem .6rem}
+.stories figcaption .moreStory{border:0;padding:0}
+#photoStory,#uploadStory{display:block;margin:.35rem 0 .7rem;min-height:6rem}
+#photoDialog{max-height:90dvh}
 </style>
 </head>
 <body>
@@ -291,20 +306,22 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 </section>
 <section id="photosPage" hidden>
 <h2>Photos</h2>
-<div class="tabs"><button id="daily" aria-pressed="true">By day</button><button id="grouped" aria-pressed="false">Grouped</button></div>
-<p class="mut">Use a date range to group a trip, or give photos the same group name to keep their individual dates.</p>
+<div class="tabs"><button id="daily" aria-pressed="true">By day</button><button id="grouped" aria-pressed="false">Grouped</button><button id="stories" aria-pressed="false">Photo stories</button></div>
+<p class="mut" id="storyHelp" hidden>Tap a photo to enlarge it. Add a story to remember what happened that day.</p>
+<p class="mut" id="groupHelp">Use a date range to group a trip, or give photos the same group name to keep their individual dates.</p>
 <datalist id="groupNames"></datalist>
 <details id="uploadDetails">
-<summary>Group, title and dates (optional)</summary>
+<summary>Group, story and dates (optional)</summary>
 <div class="photoFields">
 <label>Group name (optional)<input id="uploadGroup" list="groupNames" maxlength="100" placeholder="e.g. Goa trip"></label>
 <label>Title (optional)<input id="uploadTitle" maxlength="160"></label>
 <label>Subtitle (optional)<input id="uploadSubtitle" maxlength="500"></label>
+<label>Story (optional)<textarea id="uploadStory" maxlength="12000" placeholder="What happened that day?"></textarea></label>
 <div class="dates">
 <label>From<input id="uploadDate" type="date" min="0001-01-01" max="9999-12-31"></label>
 <label>To (optional)<input id="uploadDateEnd" type="date" max="9999-12-31"></label>
 </div>
-<small class="mut">Applies to your next upload. Leave From blank to use today.</small>
+<small class="mut">Applies to every photo in your next upload. Leave From blank to use today.</small>
 </div>
 </details>
 <dialog id="photoDialog" class="editor">
@@ -313,6 +330,7 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 <label>Group name (optional)<input id="photoGroup" list="groupNames" maxlength="100" placeholder="e.g. Goa trip"></label>
 <label>Title (optional)<input id="photoTitle" maxlength="160"></label>
 <label>Subtitle (optional)<input id="photoSubtitle" maxlength="500"></label>
+<label>Story (optional)<textarea id="photoStory" maxlength="12000" placeholder="What happened that day?"></textarea></label>
 <div class="dates">
 <label>From<input id="photoDate" type="date" min="0001-01-01" max="9999-12-31" required></label>
 <label>To (optional)<input id="photoDateEnd" type="date" max="9999-12-31"></label>
@@ -336,8 +354,8 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 <button type="button" id="checkUpdate">Check for updates</button>
 </footer>
 </main>
-<script src="./diary.js?v=8" defer></script>
-<script src="./tools.js?v=8" defer></script>
-<script src="./updates.js?v=8" defer></script>
+<script src="./diary.js?v=9" defer></script>
+<script src="./tools.js?v=9" defer></script>
+<script src="./updates.js?v=9" defer></script>
 </body>
 </html>

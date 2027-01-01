@@ -146,7 +146,7 @@ await p.fill('#photoDateEnd','2019-02-25');await p.fill('#photoTitle','Holiday')
 await p.fill('#photoSubtitle','Mountain walk');
 await p.click('#savePhoto');await p.waitForSelector('figcaption strong');
 await p.click('#uploadDetails summary');
-await p.fill('#uploadTitle','Coffee');await p.fill('#uploadDate','2022-03-04');await p.fill('#uploadDateEnd','2022-03-06');
+await p.fill('#uploadStory','Coffee before the train.');await p.fill('#uploadTitle','Coffee');await p.fill('#uploadDate','2022-03-04');await p.fill('#uploadDateEnd','2022-03-06');
 await p.setInputFiles('#galleryFiles','icon-192.png');
 await p.waitForSelector('figcaption strong:text("Coffee")');
 await p.reload();await login('photos');
@@ -155,6 +155,27 @@ assert.deepEqual(await p.locator('figcaption strong').allTextContents(),['Coffee
 assert.deepEqual(await p.locator('figcaption time').allTextContents(),['4/3/22 to 6/3/22','21/2/19 to 25/2/19']);
 assert.equal(await p.innerText('figcaption span'),'Mountain walk');
 assert.equal(await p.locator('#gallery time').last().getAttribute('datetime'),'2019-02-21');
+await p.click('#stories');
+assert.equal(await p.locator('#gallery figure').count(),2);
+assert.equal(await p.innerText('#gallery figcaption p'),'Coffee before the train.');
+await p.click('button:text("Add story")');
+const memory='We hiked up the hill.\n'+ 'The valley was covered in mist. '.repeat(18).trim();
+await p.fill('#photoStory',memory);await p.click('#savePhoto');
+await p.waitForSelector('.moreStory:visible');await p.click('.moreStory:visible');
+assert.equal(await p.locator('figcaption p').last().textContent(),memory);
+await p.reload();await login('photos');await p.click('#stories');
+await p.waitForSelector('#gallery figure img');
+assert.equal(await p.locator('figcaption p').last().textContent(),memory);
+for(const width of [320,375,412]){
+ await p.setViewportSize({width,height:820});
+ assert(await p.evaluate(()=>{
+   const photo=document.querySelector('#gallery .preview').getBoundingClientRect();
+   const caption=document.querySelector('#gallery figcaption').getBoundingClientRect();
+   return photo.right<caption.left&&document.documentElement.scrollWidth<=innerWidth;
+ }));
+}
+await p.locator('#gallery .preview').first().click();await p.waitForSelector('#viewer[open] img');await p.click('#closePhoto');
+await p.click('#daily');
 if(process.env.CAPTURE)await p.screenshot({path:'/tmp/photo-check.png'});
 await p.getByText('Edit details',{exact:true}).first().click();
 await p.fill('#photoDateEnd','');await p.fill('#photoDate','2019-02-21');await p.click('#savePhoto');
