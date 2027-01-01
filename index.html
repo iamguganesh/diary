@@ -10,10 +10,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Planner</title>
-<meta name="diary-release" content="6">
+<meta name="diary-release" content="7">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://jbyzyqpyvclloeqbzzkv.supabase.co; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<script src="./install.js?v=6"></script>
+<script src="./install.js?v=7"></script>
 <style>
 #installBox{max-width:24rem;margin:0 auto}
 #install{width:100%;background:var(--paper);color:var(--acc);font-weight:600;min-height:48px}
@@ -155,6 +155,13 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 #dueNow{width:100%;margin:.6rem 0;text-align:left;overflow-wrap:anywhere}
 #toolStatus{margin:.55rem 0}
 #dailyTool :disabled{opacity:.6}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+#dailyTool .metrics article{margin:0}
+#dailyTool progress{width:100%;accent-color:var(--acc);display:block}
+#dailyTool select{font:inherit;padding:.5rem;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--paper);width:100%}
+#dailyTool summary{cursor:pointer;color:var(--acc);padding:.4rem 0}
+#trend p{margin-top:.5rem}
+#toolForm .controls{margin-bottom:.75rem}
 </style>
 </head>
 <body>
@@ -210,7 +217,7 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 <nav id="wellness" class="toolGrid" aria-label="Private tools"></nav>
 <dialog class="editor" id="dailyTool" aria-labelledby="toolTitle">
 <div class="row"><h3 id="toolTitle"></h3><button id="closeTool">Close</button></div>
-<p id="toolHelp" class="mut"></p>
+<button id="backHealth" hidden>← Dashboard</button><p id="toolHelp" class="mut"></p>
 <form id="toolForm" autocomplete="off"></form>
 <div id="toolStatus" role="status"></div>
 <div id="records"></div>
@@ -329,8 +336,8 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 <button type="button" id="checkUpdate">Check for updates</button>
 </footer>
 </main>
-<script src="./diary.js?v=6" defer></script>
-<script src="./tools.js?v=6" defer></script>
-<script src="./updates.js?v=6" defer></script>
+<script src="./diary.js?v=7" defer></script>
+<script src="./tools.js?v=7" defer></script>
+<script src="./updates.js?v=7" defer></script>
 </body>
 </html>
