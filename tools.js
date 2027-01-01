@@ -1,0 +1,214 @@
+(() => {
+  const api='/rest/v1/planner_entries';
+  const dialog=$('dailyTool'), form=$('toolForm'), list=$('records'), status=$('toolStatus');
+  const today=()=>iso(new Date());
+  const now=()=>today()+'T'+pad(new Date().getHours())+':'+pad(new Date().getMinutes());
+  const days=date=>(Date.parse(date)-Date.parse(today()))/86400000;
+  const when=v=>new Date(v).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
+  const privateKind=k=>k==='pressure'||k==='health';
+  const date=['date','Date','date'], time=['at','Date and time','datetime-local'];
+  const note=['note','Notes (optional)','textarea',true];
+  const config={
+    water:['Water tracker','M12 2Q5 11 5 15a7 7 0 0 0 14 0Q19 11 12 2ZM8 15q0 3 3 4',
+      [date,['ml','Water (ml)','number']], 'Log each drink to see your total for the selected day.'],
+    quick:['Quick notes','M4 3H20V14L14 21H4ZM14 21V14H20M8 8H16M8 12H11',
+      [['text','Quick note','textarea']],'Visible in Planner without the diary password.'],
+    reminder:['Reminders','M3 18h18l-3-5V9a6 6 0 0 0-12 0v4ZM10 21h4M12 3V1',
+      [['text','Remind me to'],time],'Due reminders appear in Planner. For alerts when closed, open the calendar file, save the event and check its alert settings.'],
+    countdown:['Countdown','M4 5H20V21H4ZM8 3V7M16 3V7M4 10H20M10 15H14',
+      [['text','Event'],date],'Days until your event, based on your local calendar.'],
+    shopping:['Shopping list','M2 4H5L8 16H19L22 7H6M9 20h1M17 20h1',
+      [['text','Item and quantity']],'Check off items as you shop.'],
+    habit:['Habit tracker','M20 6L10 16L5 11M21 12A9 9 0 1 1 14 3',
+      [['text','Daily habit']],'Mark each habit once per day. Missed days break your streak.'],
+    idea:['Ideas','M9 18C9 14 5 14 5 9A7 7 0 1 1 19 9C19 14 15 14 15 18ZM10 21H14',
+      [['text','Idea'],['note','Details (optional)','textarea',true]],'Capture ideas separately from quick notes.'],
+    health:['Health tracker','M12 21L3 12C-2 4 8 0 12 6C16 0 26 4 21 12ZM5 12H9L11 9L14 15L16 12H19',
+      [date,['sleep','Sleep (hours)','number',true],['steps','Steps','number',true],['weight','Weight (kg)','number',true],note],
+      'Record any measurements or how you felt. Only visible after unlocking.'],
+    pressure:['Blood pressure','M2 12H7L10 4L14 20L17 12H22',
+      [time,['sys','Systolic (mmHg)','number'],['dia','Diastolic (mmHg)','number'],['pulse','Pulse (bpm, optional)','number',true],note],
+      'Enter readings from your monitor. This log does not measure or diagnose blood pressure.']
+  };
+  let kind,rows=[],editing,busy=false,version=0;
+  const button=(parent,text,fn)=>{
+    const b=el('button',text,parent);b.type='button';b.onclick=fn;return b;
+  };
+  Object.entries(config).forEach(([k,[label,path]],i)=>{
+    const b=button($(privateKind(k)?'wellness':'tools'),label,()=>openTool(k));
+    b.dataset.tool=k;
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+    const line=document.createElementNS(svg.namespaceURI,'path');line.setAttribute('d',path);svg.append(line);
+    const hue=[209,231,28,271,151,184,39,338,355][i];
+    svg.style.background='hsl('+hue+' 85% 93%)';svg.style.color='hsl('+hue+' 65% 32%)';b.prepend(svg);
+  });
+
+  async function read(k){
+    const entries=[];
+    for(;;){
+      const batch=await request(api+'?kind=eq.'+k+'&order=created_at.desc,id.desc&limit=200&offset='+entries.length);
+      entries.push(...batch);
+      if(batch.length<200)return entries;
+    }
+  }
+  function clear(){
+    version++;list.hidden=false;list.inert=false;kind=null;editing=null;rows=[];busy=false;
+    list.replaceChildren();form.replaceChildren();status.textContent='';
+  }
+  dialog.onclose=clear;
+  let dirty=false;
+  form.oninput=()=>{dirty=true};
+  const canClose=()=>!busy&&(!dirty||confirm('Discard unsaved changes?'));
+  dialog.oncancel=e=>{if(!canClose())e.preventDefault()};
+  $('closeTool').onclick=()=>{if(canClose())dialog.close()};
+  function disable(value){
+    busy=value;for(const b of dialog.querySelectorAll('input,textarea,button'))b.disabled=value;
+  }
+  async function openTool(k){
+    if(dialog.open||privateKind(k)&&(!unlockKey||closing))return;
+    clear();dirty=false;kind=k;
+    const v=version;
+    $('toolTitle').textContent=config[k][0];$('toolHelp').textContent=config[k][3];
+    status.textContent='Loading…';dialog.showModal();dialog.scrollTop=0;
+    try{
+      const result=await read(k);
+      if(v!==version||!dialog.open)return;
+      rows=result;status.textContent='';editor();draw();
+    }catch{if(v===version)status.textContent='Could not load. Reopen when connected.'}
+  }
+  function editor(row,day){
+    dirty=false;editing=row;form.replaceChildren();
+    list.inert=!!row;list.hidden=!!row;
+    for(const [key,label,type='text',optional] of config[kind][2]){
+      const field=el(type==='textarea'?'textarea':'input','',el('label',label,form));
+      if(type!=='textarea')field.type=type;
+      field.name=key;field.required=!optional;field.maxLength=type==='textarea'?8000:250;
+      if(type==='number'){
+        field.min=['steps','sleep'].includes(key)?0:key==='weight'?0.1:1;
+        if(['weight','sleep'].includes(key))field.step='0.1';
+        if(key==='sleep')field.max=24;
+      }
+      field.value=row?.data[key]??(key==='date'?day||today():key==='at'?now():key==='ml'?250:'');
+      if(kind==='water'&&key==='date')field.onchange=draw;
+    }
+    const bar=el('div','',form);bar.className='row';
+    el('button',row?'Save changes':kind==='water'?'Add drink':'Add',bar).className='primary';
+    if(row)button(bar,'Cancel',()=>{editor();draw()});
+  }
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const data={...editing?.data};
+    for(const [key,,,optional] of config[kind][2]){
+      data[key]=form.elements[key].value.trim();
+      if(!optional&&!data[key]){status.textContent='Fill in the required fields.';return}
+    }
+    if(kind==='health'&&!['sleep','steps','weight','note'].some(k=>data[k])){
+      status.textContent='Add a measurement or note.';return;
+    }
+    save(editing,data);
+  };
+  async function save(row,data){
+    if(busy||!kind||privateKind(kind)&&(!unlockKey||closing))return;
+    if(row&&!editing&&dirty&&!confirm('Discard unsaved changes?'))return;
+    const v=version,k=kind;
+    status.textContent='Saving…';disable(true);
+    try{
+      const filter=row?'?id=eq.'+row.id+'&kind=eq.'+k:'';
+      await request(api+filter,!row?'POST':data?'PATCH':'DELETE',!row?{kind:k,data}:data?{data}:undefined);
+      if(k==='reminder')refreshDue();
+      if(v!==version||!dialog.open)return;
+      editor(null,k==='water'?(data||row.data).date:null);disable(true);
+      list.replaceChildren();status.textContent='Saved. Refreshing…';
+      const updated=await read(k);
+      if(v!==version||!dialog.open)return;
+      rows=updated;
+      draw();status.textContent='Saved';
+    }catch{
+      if(v===version)status.textContent=status.textContent.startsWith('Saved')?'Saved. Reopen to refresh.':'Could not confirm the change. Check your connection and reopen.';
+    }finally{if(v===version)disable(false)}
+  }
+  function calendar(data,id,parent){
+    const start=new Date(data.at);
+    const utc=d=>d.toISOString().replace(/[-:]/g,'').split('.')[0]+'Z';
+    const title=data.text.replace(/[\\,;]/g,c=>'\\'+c).replace(/[\r\n]/g,' ');
+    const file=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Planner//Reminders//EN','BEGIN:VEVENT',
+      'UID:'+id+'@iamguganesh.github.io','DTSTAMP:'+utc(new Date()),'DTSTART:'+utc(start),
+      'DTEND:'+utc(new Date(+start+900000)),'SUMMARY:'+title,'BEGIN:VALARM','ACTION:DISPLAY',
+      'DESCRIPTION:Reminder','TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n');
+    const link=el('a','Calendar file',parent);
+    link.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(file);link.download='reminder.ics';
+  }
+  function streak(log){
+    const d=new Date();d.setHours(12,0,0,0);
+    if(!log.includes(today()))d.setDate(d.getDate()-1);
+    let n=0;const set=new Set(log);
+    while(set.has(iso(d))){n++;d.setDate(d.getDate()-1)}
+    return n;
+  }
+  function draw(){
+    list.replaceChildren();
+    let shown=rows.slice();
+    if(kind==='water'){
+      const day=form.elements.date.value;
+      shown=shown.filter(r=>r.data.date===day);
+      el('p',shown.reduce((n,r)=>n+Number(r.data.ml),0)+' ml total',list).className='value';
+    }
+    if(kind==='shopping'||kind==='reminder')shown.sort((a,b)=>
+      Number(!!a.data.done)-Number(!!b.data.done)||(a.data.at||'').localeCompare(b.data.at||''));
+    if(kind==='countdown')shown.sort((a,b)=>Number(days(a.data.date)<0)-Number(days(b.data.date)<0)||a.data.date.localeCompare(b.data.date));
+    if(privateKind(kind))shown.sort((a,b)=>(b.data.date||b.data.at).localeCompare(a.data.date||a.data.at));
+    if(!shown.length)el('p','No entries yet.',list).className='mut';
+    for(const row of shown){
+      const d=row.data, card=el('article','',list);
+      const main=el('p',d.text||'',card);
+      let detail=when(row.created_at);
+      if(d.done)main.style.textDecoration='line-through';
+      if(kind==='water')main.textContent=d.ml+' ml';
+      if(kind==='pressure'){
+        main.textContent=d.sys+' / '+d.dia+' mmHg'+(d.pulse?' · '+d.pulse+' bpm':'');detail=when(d.at);
+      }
+      if(kind==='health'){
+        main.textContent=[d.sleep&&d.sleep+' h sleep',d.steps&&d.steps+' steps',d.weight&&d.weight+' kg'].filter(Boolean).join(' · ');
+        detail=nice(d.date);
+      }
+      if(kind==='countdown'){
+        const n=days(d.date);
+        detail=nice(d.date);
+        el('p',n===0?'Today':Math.abs(n)+(Math.abs(n)===1?' day':' days')+(n<0?' ago':' left'),card).className='value';
+      }
+      if(kind==='reminder')detail=(!d.done&&d.at<=now()?'Due · ':'')+when(d.at);
+      const log=d.log||[],done=log.includes(today());
+      if(kind==='habit')detail=streak(log)+' day streak · '+log.length+' days completed';
+      if(d.note)el('p',d.note,card);
+      el('small',detail,card).className='mut';
+      const bar=el('div','',card);bar.className='controls';
+      if(kind==='habit')button(bar,done?'✓ Today · Undo':'Mark today',()=>save(row,{...d,log:done?log.filter(t=>t!==today()):[...log,today()]}));
+      if(['shopping','reminder'].includes(kind))button(bar,d.done?'Undo':kind==='shopping'?'Bought':'Done',()=>save(row,{...d,done:!d.done}));
+      if(kind==='reminder'&&!d.done)calendar(d,row.id,bar);
+      button(bar,'Edit',()=>{if(dirty&&!confirm('Discard unsaved changes?'))return;editor(row);dialog.scrollTop=0;status.textContent=''});
+      button(bar,'Delete',()=>{if(confirm('Delete this entry?'))save(row)});
+    }
+  }
+  let reminders=[],lastCheck=0,lastMinute='';
+  const due=$('dueNow');
+  due.onclick=()=>openTool('reminder');
+  function tick(){
+    const current=now();
+    const pending=reminders.filter(r=>!r.data.done&&r.data.at<=current).sort((a,b)=>a.data.at.localeCompare(b.data.at));
+    due.hidden=!pending.length;
+    due.textContent=pending.length?'Due now · '+pending[0].data.text+(pending.length>1?' + '+(pending.length-1):''):'';
+    if(due.textContent.length>100)due.textContent=due.textContent.slice(0,98)+'…';
+    if(lastMinute!==current&&dialog.open&&!busy&&['countdown','reminder','habit'].includes(kind))draw();
+    lastMinute=current;
+  }
+  async function refreshDue(){
+    if(!session||$('diary').hidden||document.hidden)return;
+    lastCheck=Date.now();
+    try{reminders=await read('reminder');tick()}catch{lastCheck=0}
+  }
+  new MutationObserver(refreshDue).observe($('planner'),{attributes:true,attributeFilter:['hidden']});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();refreshDue()}});
+  setInterval(()=>{if(!document.hidden&&session){tick();if(Date.now()-lastCheck>300000)refreshDue()}},15000);
+  refreshDue();
+})();

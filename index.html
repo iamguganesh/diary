@@ -10,10 +10,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Planner</title>
-<meta name="diary-release" content="3">
+<meta name="diary-release" content="4">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://jbyzyqpyvclloeqbzzkv.supabase.co; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<script src="./install.js?v=3"></script>
+<script src="./install.js?v=4"></script>
 <style>
 #installBox{max-width:24rem;margin:0 auto}
 #install{width:100%;background:var(--paper);color:var(--acc);font-weight:600;min-height:48px}
@@ -139,6 +139,22 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 .dates label{min-width:0;color:var(--mut);font-size:.88rem}
 .dates input[type=date]{display:block;width:100%;min-width:0;margin:.25rem 0;padding:.5rem .35rem;min-height:44px;font:14px system-ui}
 .dates input:invalid{border-color:#d05c47}
+.toolGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin:1rem 0}
+.toolGrid button{display:flex;align-items:center;gap:.55rem;text-align:left;border-radius:13px;padding:.7rem;font-size:.98rem;line-height:1.2;min-height:62px}
+.toolGrid svg{flex:none;width:34px;height:34px;padding:6px;border-radius:11px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#homePage[hidden]+#wellness,.sealed #wellness{display:none}
+#dailyTool{width:min(95vw,32rem);max-height:90dvh;background:var(--bg);padding:1rem;overscroll-behavior:contain}
+#dailyTool h3{margin:0}
+#dailyTool form{background:var(--paper);padding:.8rem;border-radius:12px}
+#dailyTool textarea{min-height:5rem}
+#dailyTool article{border-radius:12px}
+#dailyTool article button,#dailyTool a{font-size:.92rem;min-height:40px}
+#dailyTool a{display:inline-flex;align-items:center;color:var(--acc)}
+#dailyTool .controls{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}
+#dailyTool .value{font-size:1.18rem;color:var(--acc);font-weight:bold}
+#dueNow{width:100%;margin:.6rem 0;text-align:left;overflow-wrap:anywhere}
+#toolStatus{margin:.55rem 0}
+#dailyTool :disabled{opacity:.6}
 </style>
 </head>
 <body>
@@ -174,11 +190,14 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 <div class="row"><button type="button" id="cancelUnlock">Cancel</button><button class="primary" id="unlock">Unlock</button></div>
 <p role="status" id="unlockError"></p></form></dialog>
 <div id="planner" hidden>
+<button id="dueNow" hidden class="primary" aria-live="polite"></button>
 <section class="calendar">
 <div class="month"><button id="prevMonth" aria-label="Previous month">‹</button><strong id="month"></strong><button id="nextMonth" aria-label="Next month">›</button></div>
 <div id="days"></div>
 <div class="row"><button id="today">Today</button><button id="allTasks">All tasks</button></div>
 </section><div id="taskSlot"></div>
+<h2>Daily tools</h2>
+<nav id="tools" class="toolGrid" aria-label="Daily tools"></nav>
 </div>
 <button id="pageSwitch" hidden>← Home</button>
 <nav hidden id="homePage" aria-label="Diary sections">
@@ -188,6 +207,14 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 <button data-page="photos" style="--tile:#f1e6ff;--icon:#7644b4"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="18" rx="4"/><circle cx="8" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4.5 5"/></svg>Photos</button>
 <button data-page="chats" style="--tile:#ffe4eb;--icon:#ac3759"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 14a4 4 0 0 1-4 4H9l-6 4V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4Z"/><path d="M8 9h8M8 13h5"/></svg>Chats</button>
 </nav>
+<nav id="wellness" class="toolGrid" aria-label="Health tools"></nav>
+<dialog class="editor" id="dailyTool" aria-labelledby="toolTitle">
+<div class="row"><h3 id="toolTitle"></h3><button id="closeTool">Close</button></div>
+<p id="toolHelp" class="mut"></p>
+<form id="toolForm" autocomplete="off"></form>
+<div id="toolStatus" role="status"></div>
+<div id="records"></div>
+</dialog>
 <section id="todoPage" hidden>
 <h2>To-do</h2>
 <form id="tform" class="row"><input id="task" placeholder="Add a to-do" aria-label="New to-do" style="flex:1;min-width:0"><button>Add</button></form>
@@ -302,7 +329,8 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 <button type="button" id="checkUpdate">Check for updates</button>
 </footer>
 </main>
-<script src="./diary.js?v=3" defer></script>
-<script src="./updates.js?v=3" defer></script>
+<script src="./diary.js?v=4" defer></script>
+<script src="./tools.js?v=4" defer></script>
+<script src="./updates.js?v=4" defer></script>
 </body>
 </html>

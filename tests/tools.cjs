@@ -1,0 +1,59 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+(async()=>{
+ const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ try{
+ const p=await b.newPage({viewport:{width:340,height:740},hasTouch:true,isMobile:true,serviceWorkers:'block'});
+ p.setDefaultTimeout(5000);
+ const errors=[],entries=new Map();
+ p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+ p.on('dialog',d=>d.accept());
+ const root=process.env.LIVE?'https://iamguganesh.github.io/diary/':'https://example.org/diary/';
+ if(!process.env.LIVE)await p.route(root+'**',r=>r.fulfill({path:process.cwd()+'/'+(new URL(r.request().url()).pathname.split('/').pop()||'index.html')}));
+ await p.route('https://*.supabase.co/**',r=>{
+   const req=r.request(),url=new URL(req.url()),path=url.pathname;
+   if(path.includes('/token'))return r.fulfill({json:{user:{id:'test'},access_token:'test',refresh_token:'demo',expires_at:Date.now()/1000+3600}});
+   if(path.includes('/unlock_diary'))return r.fulfill({json:'grant'});
+   if(!path.includes('/planner_entries'))return r.fulfill({json:[]});
+   const id=url.searchParams.get('id')?.slice(3),k=url.searchParams.get('kind')?.slice(3)||req.postDataJSON().kind;
+   if(['health','pressure'].includes(k))assert.equal(req.headers()['x-diary-unlock'],'grant');
+   if(req.method()==='GET')return r.fulfill({json:[...entries.values()].filter(r=>r.kind===k)});
+   if(req.method()==='POST'){
+     const key=crypto.randomUUID();entries.set(key,{id:key,created_at:new Date().toISOString(),...req.postDataJSON()});
+   }
+   if(req.method()==='PATCH')Object.assign(entries.get(id),req.postDataJSON());
+   if(req.method()==='DELETE')entries.delete(id);
+   return r.fulfill({status:204});
+ });
+ await p.goto(root);
+ await p.fill('#email','demo@example.org');await p.fill('#password','example-test');await p.click('#enter');
+ await p.waitForSelector('#planner');
+ assert(!await p.isVisible('#wellness'));
+ const saved=()=>p.waitForSelector('#toolStatus:text-is("Saved")');
+ const open=async k=>{await p.click('[data-tool='+k+']');await p.waitForSelector('#toolForm button')};
+ const close=()=>p.click('#closeTool');
+ for(const k of ['water','quick','countdown','shopping','habit','idea','reminder','health','pressure']){
+   if(k==='health'){
+     await p.reload();await p.waitForSelector('#dueNow');
+     await p.evaluate(()=>promptUnlock());await p.fill('#passcode','demo');await p.click('#unlock');
+   }
+   await open(k);
+   if(k==='health')await p.fill('[name=steps]','4600');
+   else if(k==='pressure'){await p.fill('[name=sys]','120');await p.fill('[name=dia]','80')}
+   else if(k!=='water')await p.fill('#toolForm [name=text]','Sample '+k);
+   await p.click('#toolForm .primary');await saved();
+   if(k==='water')assert.match(await p.innerText('#records'),/250 ml total/);
+   if(k==='reminder')assert.match(decodeURIComponent(await p.getAttribute('#records a','href')),/BEGIN:VALARM/);
+   if(k==='countdown')assert.match(await p.innerText('#records'),/Today/);
+   if(['habit','shopping'].includes(k)){
+     await p.click('#records button');await p.waitForSelector('#records button:text("Undo")');
+   }
+   await p.click('#records button:text("Edit")');await p.click('#toolForm .primary');await saved();
+   await close();await open(k);await p.waitForSelector('#records article');
+   assert(await p.evaluate(()=>{const d=document.querySelector('#dailyTool');return d.scrollWidth<=d.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth}));
+   if(k==='pressure'){await p.evaluate(()=>seal());assert(!await p.isVisible('#dailyTool'));break}
+   if(k!=='reminder'){await p.click('#records button:text("Delete")');await p.waitForSelector('#records article',{state:'detached'})}
+   await close();
+ }
+ assert.deepEqual(errors,[]);console.log('Daily tools passed');
+ }finally{await b.close()}
+})();

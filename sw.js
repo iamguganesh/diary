@@ -1,7 +1,7 @@
 // Revalidate only the public app shell, never intercept Supabase requests.
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
-const shell = new Set(['diary.js','install.js','updates.js','manifest.webmanifest']
+const shell = new Set(['diary.js','tools.js','install.js','updates.js','manifest.webmanifest']
   .map(file => new URL(file, self.registration.scope).pathname));
 self.addEventListener('fetch', event => {
   const request = event.request;
