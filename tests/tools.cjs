@@ -15,7 +15,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    if(path.includes('/unlock_diary'))return r.fulfill({json:'grant'});
    if(!path.includes('/planner_entries'))return r.fulfill({json:[]});
    const id=url.searchParams.get('id')?.slice(3),k=url.searchParams.get('kind')?.slice(3)||req.postDataJSON().kind;
-   if(['health','pressure'].includes(k))assert.equal(req.headers()['x-diary-unlock'],'grant');
+   if(['health','pressure','expense'].includes(k))assert.equal(req.headers()['x-diary-unlock'],'grant');
    if(req.method()==='GET')return r.fulfill({json:[...entries.values()].filter(r=>r.kind===k)});
    if(req.method()==='POST'){
      const key=crypto.randomUUID();entries.set(key,{id:key,created_at:new Date().toISOString(),...req.postDataJSON()});
@@ -31,27 +31,47 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  const saved=()=>p.waitForSelector('#toolStatus:text-is("Saved")');
  const open=async k=>{await p.click('[data-tool='+k+']');await p.waitForSelector('#toolForm button')};
  const close=()=>p.click('#closeTool');
- for(const k of ['water','quick','countdown','shopping','habit','idea','reminder','health','pressure']){
+ for(const k of ['water','quick','countdown','shopping','habit','idea','reminder','health','expense','pressure']){
    if(k==='health'){
      await p.reload();await p.waitForSelector('#dueNow');
      await p.evaluate(()=>promptUnlock());await p.fill('#passcode','demo');await p.click('#unlock');
    }
    await open(k);
    if(k==='health')await p.fill('[name=steps]','4600');
+   else if(k==='expense'){
+     await p.fill('[name=amount]','100.25');await p.fill('[name=category]','Food');
+     await p.fill('#toolForm [name=date]','2026-05-01');
+   }
    else if(k==='pressure'){await p.fill('[name=sys]','120');await p.fill('[name=dia]','80')}
    else if(k!=='water')await p.fill('#toolForm [name=text]','Sample '+k);
    await p.click('#toolForm .primary');await saved();
+   if(k==='expense'){
+     await p.fill('[name=amount]','50.10');await p.fill('[name=category]','Travel');
+     await p.fill('#toolForm [name=date]','2026-05-02');
+     await p.click('#toolForm .primary');await saved();
+     assert.match(await p.innerText('#records'),/₹50.10[\s\S]*May 2026 · ₹150.35/);
+     await p.fill('#toolForm [name=date]','2026-04-30');
+     assert.match(await p.innerText('#records'),/April 2026 · ₹0.00/);
+     await p.fill('#toolForm [name=date]','2026-05-01');
+     await p.locator('#records button:text("Delete")').first().click();
+     await p.waitForSelector('#records p:text("May 2026 · ₹100.25")');
+   }
    if(k==='water')assert.match(await p.innerText('#records'),/250 ml total/);
    if(k==='reminder')assert.match(decodeURIComponent(await p.getAttribute('#records a','href')),/BEGIN:VALARM/);
    if(k==='countdown')assert.match(await p.innerText('#records'),/Today/);
    if(['habit','shopping'].includes(k)){
      await p.click('#records button');await p.waitForSelector('#records button:text("Undo")');
    }
-   await p.click('#records button:text("Edit")');await p.click('#toolForm .primary');await saved();
-   await close();await open(k);await p.waitForSelector('#records article');
+   await p.click('#records button:text("Edit")');
+   if(k==='expense')await p.fill('[name=amount]','75.75');
+   await p.click('#toolForm .primary');await saved();
+   if(k==='expense')assert.match(await p.innerText('#records'),/May 2026 · ₹75[.]75/);
+   await close();await open(k);
+   if(k==='expense')await p.fill('#toolForm [name=date]','2026-05-01');
+   await p.waitForSelector('#records article button');
    assert(await p.evaluate(()=>{const d=document.querySelector('#dailyTool');return d.scrollWidth<=d.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth}));
    if(k==='pressure'){await p.evaluate(()=>seal());assert(!await p.isVisible('#dailyTool'));break}
-   if(k!=='reminder'){await p.click('#records button:text("Delete")');await p.waitForSelector('#records article',{state:'detached'})}
+   if(k!=='reminder'){await p.click('#records button:text("Delete")');await p.waitForSelector('#records article button',{state:'detached'})}
    await close();
  }
  assert.deepEqual(errors,[]);console.log('Daily tools passed');

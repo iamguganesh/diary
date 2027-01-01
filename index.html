@@ -10,10 +10,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Planner</title>
-<meta name="diary-release" content="4">
+<meta name="diary-release" content="5">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://jbyzyqpyvclloeqbzzkv.supabase.co; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<script src="./install.js?v=4"></script>
+<script src="./install.js?v=5"></script>
 <style>
 #installBox{max-width:24rem;margin:0 auto}
 #install{width:100%;background:var(--paper);color:var(--acc);font-weight:600;min-height:48px}
@@ -142,6 +142,7 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 .toolGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin:1rem 0}
 .toolGrid button{display:flex;align-items:center;gap:.55rem;text-align:left;border-radius:13px;padding:.7rem;font-size:.98rem;line-height:1.2;min-height:62px}
 .toolGrid svg{flex:none;width:34px;height:34px;padding:6px;border-radius:11px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#wellness [data-tool="expense"]{grid-column:1/-1}
 #homePage[hidden]+#wellness,.sealed #wellness{display:none}
 #dailyTool{width:min(95vw,32rem);max-height:90dvh;background:var(--bg);padding:1rem;overscroll-behavior:contain}
 #dailyTool h3{margin:0}
@@ -207,7 +208,7 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 <button data-page="photos" style="--tile:#f1e6ff;--icon:#7644b4"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="18" rx="4"/><circle cx="8" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4.5 5"/></svg>Photos</button>
 <button data-page="chats" style="--tile:#ffe4eb;--icon:#ac3759"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 14a4 4 0 0 1-4 4H9l-6 4V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4Z"/><path d="M8 9h8M8 13h5"/></svg>Chats</button>
 </nav>
-<nav id="wellness" class="toolGrid" aria-label="Health tools"></nav>
+<nav id="wellness" class="toolGrid" aria-label="Private tools"></nav>
 <dialog class="editor" id="dailyTool" aria-labelledby="toolTitle">
 <div class="row"><h3 id="toolTitle"></h3><button id="closeTool">Close</button></div>
 <p id="toolHelp" class="mut"></p>
@@ -329,8 +330,8 @@ body:has(#diary:not([hidden]):not(.sealed) #homePage[hidden]) #updates{display:n
 <button type="button" id="checkUpdate">Check for updates</button>
 </footer>
 </main>
-<script src="./diary.js?v=4" defer></script>
-<script src="./tools.js?v=4" defer></script>
-<script src="./updates.js?v=4" defer></script>
+<script src="./diary.js?v=5" defer></script>
+<script src="./tools.js?v=5" defer></script>
+<script src="./updates.js?v=5" defer></script>
 </body>
 </html>

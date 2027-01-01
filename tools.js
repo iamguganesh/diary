@@ -5,7 +5,7 @@
   const now=()=>today()+'T'+pad(new Date().getHours())+':'+pad(new Date().getMinutes());
   const days=date=>(Date.parse(date)-Date.parse(today()))/86400000;
   const when=v=>new Date(v).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
-  const privateKind=k=>k==='pressure'||k==='health';
+  const privateKind=k=>['pressure','health','expense'].includes(k);
   const date=['date','Date','date'], time=['at','Date and time','datetime-local'];
   const note=['note','Notes (optional)','textarea',true];
   const config={
@@ -23,6 +23,9 @@
       [['text','Daily habit']],'Mark each habit once per day. Missed days break your streak.'],
     idea:['Ideas','M9 18C9 14 5 14 5 9A7 7 0 1 1 19 9C19 14 15 14 15 18ZM10 21H14',
       [['text','Idea'],['note','Details (optional)','textarea',true]],'Capture ideas separately from quick notes.'],
+    expense:['Expenses','M20 8H5a2 2 0 0 1 0-4H18V8M3 6V18a2 2 0 0 0 2 2H21V8ZM21 12H15V16H21',
+      [date,['amount','Amount (₹)','number'],['category','Category'],['note','What was it for? (optional)','text',true]],
+      'Select a date to see spending for that day and month.'],
     health:['Health tracker','M12 21L3 12C-2 4 8 0 12 6C16 0 26 4 21 12ZM5 12H9L11 9L14 15L16 12H19',
       [date,['sleep','Sleep (hours)','number',true],['steps','Steps','number',true],['weight','Weight (kg)','number',true],note],
       'Record any measurements or how you felt. Only visible after unlocking.'],
@@ -40,7 +43,7 @@
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
     const line=document.createElementNS(svg.namespaceURI,'path');line.setAttribute('d',path);svg.append(line);
-    const hue=[209,231,28,271,151,184,39,338,355][i];
+    const hue=[209,231,28,271,151,184,39,162,338,355][i];
     svg.style.background='hsl('+hue+' 85% 93%)';svg.style.color='hsl('+hue+' 65% 32%)';b.prepend(svg);
   });
 
@@ -87,10 +90,20 @@
       if(type==='number'){
         field.min=['steps','sleep'].includes(key)?0:key==='weight'?0.1:1;
         if(['weight','sleep'].includes(key))field.step='0.1';
+        if(key==='amount'){
+          field.min='0.01';field.step='0.01';field.max='999999999.99';field.inputMode='decimal';
+        }
         if(key==='sleep')field.max=24;
       }
       field.value=row?.data[key]??(key==='date'?day||today():key==='at'?now():key==='ml'?250:'');
-      if(kind==='water'&&key==='date')field.onchange=draw;
+      if(key==='category'){
+        field.maxLength=40;field.placeholder='Choose or type a category';
+        const options=el('datalist','',form);options.id='expenseCategories';
+        field.setAttribute('list',options.id);
+        for(const name of new Set(['Food','Travel','Shopping','Bills','Health','Other',...rows.map(r=>r.data.category)]))
+          el('option','',options).value=name;
+      }
+      if(['water','expense'].includes(kind)&&key==='date')field.onchange=draw;
     }
     const bar=el('div','',form);bar.className='row';
     el('button',row?'Save changes':kind==='water'?'Add drink':'Add',bar).className='primary';
@@ -118,7 +131,7 @@
       await request(api+filter,!row?'POST':data?'PATCH':'DELETE',!row?{kind:k,data}:data?{data}:undefined);
       if(k==='reminder')refreshDue();
       if(v!==version||!dialog.open)return;
-      editor(null,k==='water'?(data||row.data).date:null);disable(true);
+      editor(null,['water','expense'].includes(k)?(data||row.data).date:null);disable(true);
       list.replaceChildren();status.textContent='Saved. Refreshing…';
       const updated=await read(k);
       if(v!==version||!dialog.open)return;
@@ -146,9 +159,37 @@
     while(set.has(iso(d))){n++;d.setDate(d.getDate()-1)}
     return n;
   }
+  const money=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
+  const paise=d=>Math.round(Number(d.amount)*100);
+  function expenses(){
+    const day=form.elements.date.value;
+    if(!day)return [];
+    const monthly=rows.filter(r=>r.data.date.slice(0,7)===day.slice(0,7));
+    const categories=new Map();
+    let total=0,daily=0;
+    for(const {data:d} of monthly){
+      const cost=paise(d);
+      total+=cost;
+      if(d.date===day)daily+=cost;
+      categories.set(d.category,(categories.get(d.category)||0)+cost);
+    }
+    const month=new Date(day+'T12:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+    const panel=el('article','',list);
+    el('small',nice(day),panel);
+    el('p',money.format(daily/100),panel).className='value';
+    el('p',month+' · '+money.format(total/100),panel);
+    for(const [label,sum] of [...categories].sort((a,b)=>b[1]-a[1])){
+      const line=el('p',label+' · '+money.format(sum/100),panel);
+      line.className='mut';
+      const bar=el('progress','',panel);bar.max=total;bar.value=sum;
+      bar.setAttribute('aria-label',label);bar.style.width='100%';
+    }
+    el('h2','Expenses · '+month,list);
+    return monthly;
+  }
   function draw(){
     list.replaceChildren();
-    let shown=rows.slice();
+    let shown=kind==='expense'?expenses():rows.slice();
     if(kind==='water'){
       const day=form.elements.date.value;
       shown=shown.filter(r=>r.data.date===day);
@@ -165,6 +206,10 @@
       let detail=when(row.created_at);
       if(d.done)main.style.textDecoration='line-through';
       if(kind==='water')main.textContent=d.ml+' ml';
+      if(kind==='expense'){
+        main.textContent=money.format(paise(d)/100)+' · '+d.category;
+        detail=nice(d.date);
+      }
       if(kind==='pressure'){
         main.textContent=d.sys+' / '+d.dia+' mmHg'+(d.pulse?' · '+d.pulse+' bpm':'');detail=when(d.at);
       }
